@@ -2,7 +2,7 @@
 
 A backend where many users compete for the same seats without double booking.
 
-**Status:** in development. Events, holds, simulated payment, cancellation and automatic expiry work. Concurrency tests are next.
+**Status:** in development. The booking flow works and is tested under concurrency. Redis is next.
 
 ## Stack
 
@@ -34,3 +34,7 @@ On Windows PowerShell, use `.\mvnw.cmd` instead of `./mvnw`.
 ```
 
 Tests start their own PostgreSQL container, so Docker must be running.
+
+## Documentation
+
+- [Locking approaches compared](docs/locking-comparison.md)

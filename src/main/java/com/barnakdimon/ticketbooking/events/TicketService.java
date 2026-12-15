@@ -1,5 +1,6 @@
 package com.barnakdimon.ticketbooking.events;
 
+import java.time.Clock;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -22,8 +23,14 @@ public class TicketService {
 
 	private final TicketRepository tickets;
 
-	TicketService(TicketRepository tickets) {
+	private final EventRepository events;
+
+	private final Clock clock;
+
+	TicketService(TicketRepository tickets, EventRepository events, Clock clock) {
 		this.tickets = tickets;
+		this.events = events;
+		this.clock = clock;
 	}
 
 	/** Holds all the given tickets, or throws so that the transaction rolls back and none is held. */
@@ -34,6 +41,9 @@ public class TicketService {
 		}
 		if (new HashSet<>(eventIds).size() > 1) {
 			throw new InvalidRequestException("All tickets in a booking must be for the same event");
+		}
+		if (!events.existsByIdAndStartsAtAfter(eventIds.getFirst(), clock.instant())) {
+			throw new ConflictException("The event has already started");
 		}
 		for (long id : inLockOrder(ticketIds)) {
 			if (tickets.changeStatus(id, TicketStatus.AVAILABLE, TicketStatus.HELD) == 0) {

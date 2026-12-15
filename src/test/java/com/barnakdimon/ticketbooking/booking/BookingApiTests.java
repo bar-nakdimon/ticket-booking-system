@@ -132,6 +132,14 @@ class BookingApiTests extends ApiTestSupport {
 	}
 
 	@Test
+	void rejectsTicketsForEventThatHasStarted() {
+		jdbc.sql("UPDATE events SET starts_at = now() - interval '1 hour'").update();
+
+		assertThat(hold(alice, tickets.get(0))).hasStatus(HttpStatus.CONFLICT);
+		assertThat(ticketStatuses()).containsOnly("AVAILABLE");
+	}
+
+	@Test
 	void rejectsMissingInput() {
 		assertThat(hold(alice)).hasStatus(HttpStatus.BAD_REQUEST);
 		assertThat(hold(alice, 999_999L)).hasStatus(HttpStatus.NOT_FOUND);
@@ -162,8 +170,9 @@ class BookingApiTests extends ApiTestSupport {
 			.toList();
 	}
 
+	/** Goes back a full hour because the database and application clocks can differ slightly. */
 	private void endHoldTime(long bookingId) {
-		jdbc.sql("UPDATE bookings SET expires_at = now() - interval '1 second' WHERE id = ?").param(bookingId).update();
+		jdbc.sql("UPDATE bookings SET expires_at = now() - interval '1 hour' WHERE id = ?").param(bookingId).update();
 	}
 
 }
