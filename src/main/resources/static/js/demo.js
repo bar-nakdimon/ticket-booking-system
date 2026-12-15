@@ -83,13 +83,14 @@
 
 	function draw() {
 		const { selected } = user;
-		// With nothing in progress, show the last paid booking, so that it is not forgotten.
-		const booking = user.booking ?? (selected.size ? null : user.bookings.find(({ status }) => status === "PAID"));
-		const payment = booking?.status === "PAID" ? "SUCCEEDED" : user.payment;
+		const paidSeats = user.bookings.filter(({ status }) => status === "PAID").flatMap(({ ticketIds }) => ticketIds);
+		const booking = user.booking?.status === "PAID" ? null : user.booking;
+		// With nothing in progress, show everything the user paid for, also from several bookings.
+		const showPaid = !booking && !selected.size && paidSeats.length > 0;
 		const used = activeSeats(user).length;
 		const onHold = isOnHold(booking);
 		const expired = booking?.status === "HOLD" && !onHold;
-		const ids = booking ? booking.ticketIds : [...selected];
+		const ids = (booking?.ticketIds ?? (showPaid ? paidSeats : [...selected])).toSorted((a, b) => a - b);
 		const status = { HOLD: "On hold", PAID: "Paid", EXPIRED: "Expired", CANCELLED: "Cancelled" };
 		const paymentStatus = { PENDING: "Processing", SUCCEEDED: "Succeeded", FAILED: "Failed", REFUNDED: "Refunded" };
 		ui.showUsers(users.map(({ name }) => name), user.name, (name) => {
@@ -101,8 +102,8 @@
 		ui.showBooking({
 			seats: ids.map(seatName),
 			total: ids.reduce((sum, id) => sum + tickets.get(id).price, 0),
-			status: expired ? "Expired" : status[booking?.status],
-			payment: paymentStatus[payment],
+			status: expired ? "Expired" : showPaid ? "Paid" : status[booking?.status],
+			payment: paymentStatus[showPaid ? "SUCCEEDED" : booking && user.payment],
 			used: `${used} of ${MAX_SEATS}`,
 			message: user.message || (expired ? "The time to pay ended. Choose seats to try again."
 				: onHold || selected.size ? "" : used < MAX_SEATS ? `You can choose up to ${MAX_SEATS - used} ${used ? "more " : ""}seats on the map.`
@@ -110,7 +111,7 @@
 			error: user.error,
 			can: {
 				reserve: !busy && selected.size > 0,
-				pay: !busy && onHold && payment !== "PENDING",
+				pay: !busy && onHold && user.payment !== "PENDING",
 				cancel: !busy && onHold
 			}
 		});
@@ -218,7 +219,8 @@
 				owner.attempts.set(booking.id, (owner.attempts.get(booking.id) ?? 1) + 1);
 			}
 			say(owner, {
-				SUCCEEDED: "Enjoy the show! To book again, choose more seats.",
+				SUCCEEDED: activeSeats(owner).length < MAX_SEATS ? "Enjoy the show! To book again, choose more seats."
+					: `Enjoy the show! You have all ${MAX_SEATS} seats that one user can book.`,
 				FAILED: ended ? "The booking ended before the charge, so no money was taken."
 					: "The payment failed, and no money was taken.",
 				REFUNDED: "The booking ended during the charge, so the money was returned.",
