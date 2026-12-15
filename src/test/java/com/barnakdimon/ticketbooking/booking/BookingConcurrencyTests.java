@@ -2,6 +2,7 @@ package com.barnakdimon.ticketbooking.booking;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -11,20 +12,40 @@ import com.barnakdimon.ticketbooking.ApiTestSupport;
 import com.barnakdimon.ticketbooking.Concurrently;
 import com.barnakdimon.ticketbooking.Concurrently.Outcome;
 import com.barnakdimon.ticketbooking.common.ConflictException;
+import com.barnakdimon.ticketbooking.events.TicketService;
+import com.barnakdimon.ticketbooking.users.UserService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.RepeatedTest;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionOperations;
 
 /**
  * Real threads and real transactions compete for the same rows. Races depend on timing, so the
  * two-sided ones are repeated. A deadlock would appear as an error other than ConflictException.
+ * Holds are tested with and without Redis, because Redis would otherwise hide the database's protection.
  */
 class BookingConcurrencyTests extends ApiTestSupport {
 
 	@Autowired
 	private BookingService bookingService;
+
+	@Autowired
+	private BookingRepository bookings;
+
+	@Autowired
+	private TicketService ticketService;
+
+	@Autowired
+	private UserService userService;
+
+	@Autowired
+	private TransactionOperations transaction;
+
+	@Autowired
+	private BookingProperties properties;
 
 	private long eventId;
 
@@ -52,27 +73,38 @@ class BookingConcurrencyTests extends ApiTestSupport {
 		assertThat(mismatches).isEmpty();
 	}
 
-	@Test
-	void onlyOneOfFiftyUsersGetsTheTicket() throws Exception {
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	void onlyOneOfFiftyUsersGetsTheTicket(boolean withRedis) throws Exception {
+		BookingService service = withRedis ? bookingService : withoutRedis();
 		long ticket = ticketIds(eventId).getFirst();
 		List<Callable<BookingResponse>> holds = new ArrayList<>();
 		for (int i = 0; i < 50; i++) {
 			long competitor = createUser("user" + i + "@example.com");
-			holds.add(() -> bookingService.hold(competitor, List.of(ticket)));
+			holds.add(() -> service.hold(competitor, List.of(ticket)));
 		}
 
 		assertOneWinner(Concurrently.run(holds));
 	}
 
 	@RepeatedTest(10)
-	void overlappingHoldsInOppositeOrderDoNotDeadlock() throws Exception {
+	void overlappingHoldsInOppositeOrderHaveOneWinner() throws Exception {
+		holdInOppositeOrders(bookingService);
+	}
+
+	@RepeatedTest(10)
+	void overlappingHoldsInOppositeOrderDoNotDeadlockWithoutRedis() throws Exception {
+		holdInOppositeOrders(withoutRedis());
+	}
+
+	private void holdInOppositeOrders(BookingService service) throws Exception {
 		List<Long> tickets = ticketIds(eventId);
 		List<Long> reversed = new ArrayList<>(tickets);
 		Collections.reverse(reversed);
 		List<Callable<BookingResponse>> holds = new ArrayList<>();
 		for (int i = 0; i < 4; i++) {
-			holds.add(() -> bookingService.hold(user, tickets));
-			holds.add(() -> bookingService.hold(user, reversed));
+			holds.add(() -> service.hold(user, tickets));
+			holds.add(() -> service.hold(user, reversed));
 		}
 
 		assertOneWinner(Concurrently.run(holds));
@@ -106,6 +138,11 @@ class BookingConcurrencyTests extends ApiTestSupport {
 		assertThat(Concurrently.run(List.of(expire, expire))).allMatch(Outcome::succeeded);
 
 		assertThat(bookingService.find(user, booking).status()).isEqualTo(BookingStatus.EXPIRED);
+	}
+
+	private BookingService withoutRedis() {
+		return new BookingService(bookings, ticketService, userService, new OpenGate(), transaction, properties,
+				Clock.systemUTC());
 	}
 
 	private long holdAllTickets() {
