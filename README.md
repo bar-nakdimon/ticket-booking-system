@@ -27,7 +27,6 @@ Thousands of users can click on one seat, and exactly one of them gets it. Payme
 - [API Documentation (Swagger)](#api-documentation-swagger)
 - [Testing](#testing)
 - [Application Flow](#application-flow)
-- [Known Limits](#known-limits)
 
 ---
 
@@ -126,23 +125,11 @@ Full details: [locking approaches compared](docs/locking-comparison.md)
 
 ```
 ticket-booking-system/
-├── src/main/java/com/barnakdimon/ticketbooking/
-│   ├── events/             # Venues, seats, events and tickets
-│   ├── booking/            # Holds, expiry, limit per user, Redis gate
-│   ├── payments/           # Payment requests, charging, refunds
-│   ├── messaging/          # Outbox and Kafka settings
-│   ├── notifications/      # Reacts when a booking is paid
-│   ├── users/              # User accounts
-│   ├── security/           # Login, tokens, permissions
-│   ├── common/             # Errors, cache and clock
-│   └── demo/               # Demo data, only in the dev profile
-├── src/main/resources/
-│   ├── db/migration/       # Database schema (Flyway)
-│   └── static/             # Demo page
-├── src/test/               # Tests and benchmarks
-├── docs/                   # Locking comparison, images
-├── .github/workflows/      # CI
-└── docker-compose.yml      # PostgreSQL, Redis and Kafka for local development
+├── src/main/java/       # The application, with a package for each business area
+├── src/main/resources/  # Settings, database migrations and the demo page
+├── src/test/            # Tests and benchmarks
+├── docs/                # Locking comparison
+└── docker-compose.yml   # PostgreSQL, Redis and Kafka
 ```
 
 ---
@@ -245,12 +232,6 @@ Choose seats on the map and reserve them. They are yours for ten minutes, and th
 The page also lets you send the same payment twice, and let two users race for one seat. Every request and its answer is listed, including the `409 Conflict` of the user who lost:
 
 <img src="docs/images/live-requests.png" alt="A list of requests with their status and time" width="100%">
-
----
-
-## Known Limits
-
-This is a portfolio project. Before going online it would need HTTPS, password reset and email verification, a real payment provider, cleanup of old outbox messages, and paging of long lists. Until then it accepts connections only from the local machine.
 
 ---
 
