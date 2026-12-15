@@ -12,7 +12,7 @@ A ticket booking backend in Java and Spring Boot, built for the moment when ever
 Thousands of users can click on one seat, and exactly one of them gets it. Payments run in the background, survive a crash, and never charge twice.
 
 <a href="docs/images/full-page.jpg">
-  <img src="docs/images/demo.jpg" alt="Ticket Booking System – demo page" width="100%">
+  <img src="docs/images/banner.jpg" alt="Ticket Booking System – one seat, thousands of clicks, one winner" width="100%">
 </a>
 
 **This is a working application, not a mockup.** Every seat, hold and conflict on the page comes from the real API and database. Only the card payment is simulated.
