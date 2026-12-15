@@ -1,9 +1,11 @@
 package com.barnakdimon.ticketbooking.booking;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 
 import com.barnakdimon.ticketbooking.ApiTestSupport;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,11 +40,13 @@ class BookingApiTests extends ApiTestSupport {
 		assertThat(held).hasStatus(HttpStatus.CREATED).bodyJson().extractingPath("$.status").isEqualTo("HOLD");
 		assertThat(ticketStatuses()).containsExactly("HELD", "HELD", "AVAILABLE");
 
-		var paid = action(alice, id(held), "pay");
+		assertThat(action(alice, id(held), "pay")).hasStatus(HttpStatus.ACCEPTED)
+			.bodyJson()
+			.extractingPath("$.status")
+			.isEqualTo("PENDING");
 
-		assertThat(paid).hasStatusOk().bodyJson().extractingPath("$.status").isEqualTo("PAID");
+		awaitPaid(id(held));
 		assertThat(ticketStatuses()).containsExactly("SOLD", "SOLD", "AVAILABLE");
-		assertThat(find(alice, id(held))).hasStatusOk().bodyJson().extractingPath("$.status").isEqualTo("PAID");
 	}
 
 	@Test
@@ -78,6 +82,7 @@ class BookingApiTests extends ApiTestSupport {
 	void finishedBookingCannotChangeAgain() {
 		long paid = id(hold(alice, tickets.get(0)));
 		action(alice, paid, "pay");
+		awaitPaid(paid);
 		long cancelled = id(hold(alice, tickets.get(1)));
 		action(alice, cancelled, "cancel");
 
@@ -101,6 +106,7 @@ class BookingApiTests extends ApiTestSupport {
 		long active = id(hold(alice, tickets.get(1)));
 		long paid = id(hold(alice, tickets.get(2)));
 		action(alice, paid, "pay");
+		awaitPaid(paid);
 		endHoldTime(expired);
 		endHoldTime(paid);
 
@@ -161,7 +167,16 @@ class BookingApiTests extends ApiTestSupport {
 	}
 
 	private MvcTestResult action(long userId, long bookingId, String action) {
-		return mvc.post().uri("/api/bookings/{id}/{action}", bookingId, action).header("X-User-Id", userId).exchange();
+		return mvc.post().uri("/api/bookings/{id}/{action}", bookingId, action)
+			.header("X-User-Id", userId)
+			.header("Idempotency-Key", UUID.randomUUID())
+			.exchange();
+	}
+
+	private void awaitPaid(long bookingId) {
+		await().untilAsserted(() -> assertThat(find(alice, bookingId)).bodyJson()
+			.extractingPath("$.status")
+			.isEqualTo("PAID"));
 	}
 
 	private List<String> ticketStatuses() {

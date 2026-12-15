@@ -61,6 +61,10 @@ class Booking {
 		return id;
 	}
 
+	Long getUserId() {
+		return userId;
+	}
+
 	BookingStatus getStatus() {
 		return status;
 	}

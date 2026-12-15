@@ -1,8 +1,13 @@
 package com.barnakdimon.ticketbooking;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
 import java.util.List;
 
 import com.jayway.jsonpath.JsonPath;
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.connection.RedisConnection;
@@ -29,10 +34,32 @@ public abstract class ApiTestSupport {
 	@Autowired
 	protected StringRedisTemplate redis;
 
+	@Autowired
+	private EntityManagerFactory entityManagerFactory;
+
 	@AfterEach
 	void deleteData() {
-		jdbc.sql("TRUNCATE users, venues, seats, events, tickets, bookings, booking_tickets, payments").update();
+		jdbc.sql("TRUNCATE users, venues, seats, events, tickets, bookings, booking_tickets, payments, outbox").update();
 		clearRedis();
+	}
+
+	/**
+	 * Background jobs also use the database, so one clean run out of several is enough. An action that
+	 * does use the database is never clean.
+	 */
+	protected void assertUsesNoDatabase(Runnable action) {
+		var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+		statistics.setStatisticsEnabled(true);
+		try {
+			await().untilAsserted(() -> {
+				statistics.clear();
+				action.run();
+				assertThat(statistics.getSessionOpenCount()).isZero();
+			});
+		}
+		finally {
+			statistics.setStatisticsEnabled(false);
+		}
 	}
 
 	protected void clearRedis() {

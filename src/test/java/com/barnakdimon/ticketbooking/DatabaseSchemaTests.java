@@ -40,7 +40,7 @@ class DatabaseSchemaTests {
 			.list();
 
 		assertThat(tables).containsExactlyInAnyOrder("users", "venues", "seats", "events", "tickets", "bookings",
-				"booking_tickets", "payments", "flyway_schema_history");
+				"booking_tickets", "payments", "outbox", "flyway_schema_history");
 	}
 
 	@Test
@@ -100,11 +100,23 @@ class DatabaseSchemaTests {
 
 	@Test
 	void rejectsReusedPaymentIdempotencyKey() {
-		long bookingId = createBooking(createUser("user@example.com"));
-		createPayment(bookingId, "key-1");
+		long userId = createUser("user@example.com");
+		createPayment(createBooking(userId), "key-1");
+		long otherBooking = createBooking(userId);
 
-		assertThatThrownBy(() -> createPayment(bookingId, "key-1")).isInstanceOf(DuplicateKeyException.class)
+		assertThatThrownBy(() -> createPayment(otherBooking, "key-1")).isInstanceOf(DuplicateKeyException.class)
 			.hasMessageContaining("uq_payments_idempotency_key");
+	}
+
+	@Test
+	void allowsOnlyOneActivePaymentPerBooking() {
+		long bookingId = createBooking(createUser("user@example.com"));
+		long failed = createPayment(bookingId, "key-1");
+		jdbc.sql("UPDATE payments SET status = 'FAILED' WHERE id = ?").param(failed).update();
+		createPayment(bookingId, "key-2");
+
+		assertThatThrownBy(() -> createPayment(bookingId, "key-3")).isInstanceOf(DuplicateKeyException.class)
+			.hasMessageContaining("uq_payments_active_booking");
 	}
 
 	@Test

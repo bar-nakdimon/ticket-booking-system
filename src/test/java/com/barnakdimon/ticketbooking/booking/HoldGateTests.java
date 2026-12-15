@@ -9,11 +9,10 @@ import java.util.UUID;
 
 import com.barnakdimon.ticketbooking.ApiTestSupport;
 import com.barnakdimon.ticketbooking.common.ConflictException;
-import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionOperations;
 import org.testcontainers.containers.GenericContainer;
 
 /** Redis together with the real booking flow. */
@@ -23,10 +22,13 @@ class HoldGateTests extends ApiTestSupport {
 	private BookingService bookingService;
 
 	@Autowired
-	private HoldGate gate;
+	private BookingPayments bookingPayments;
 
 	@Autowired
-	private EntityManagerFactory entityManagerFactory;
+	private TransactionOperations transaction;
+
+	@Autowired
+	private HoldGate gate;
 
 	@Autowired
 	private GenericContainer<?> redisContainer;
@@ -55,18 +57,8 @@ class HoldGateTests extends ApiTestSupport {
 	@Test
 	void takenTicketIsRejectedWithoutUsingTheDatabase() {
 		bookingService.hold(alice, tickets);
-		var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-		statistics.setStatisticsEnabled(true);
-		try {
-			statistics.clear();
 
-			assertConflict(bob, tickets.get(0));
-
-			assertThat(statistics.getSessionOpenCount()).isZero();
-		}
-		finally {
-			statistics.setStatisticsEnabled(false);
-		}
+		assertUsesNoDatabase(() -> assertConflict(bob, tickets.get(0)));
 	}
 
 	@Test
@@ -127,7 +119,8 @@ class HoldGateTests extends ApiTestSupport {
 		try {
 			long first = bookingService.hold(alice, List.of(tickets.get(0))).id();
 			assertConflict(bob, tickets.get(0));
-			assertThat(bookingService.pay(alice, first).status()).isEqualTo(BookingStatus.PAID);
+			Boolean confirmed = transaction.execute(status -> bookingPayments.confirm(first));
+			assertThat(confirmed).isTrue();
 
 			long second = bookingService.hold(alice, List.of(tickets.get(1))).id();
 			bookingService.cancel(alice, second);

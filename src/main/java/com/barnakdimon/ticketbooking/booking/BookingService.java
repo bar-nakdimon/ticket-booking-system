@@ -82,17 +82,6 @@ class BookingService {
 		return BookingResponse.from(findOwned(userId, bookingId));
 	}
 
-	/** Payment is simulated and always succeeds. Stage 5 replaces this with a payment event. */
-	@Transactional
-	public BookingResponse pay(long userId, long bookingId) {
-		Booking booking = findOwned(userId, bookingId);
-		if (bookings.markPaid(bookingId, clock.instant()) == 0) {
-			throw new ConflictException("Booking " + bookingId + " is no longer on hold");
-		}
-		ticketService.sell(booking.getTicketIds());
-		return BookingResponse.withStatus(booking, BookingStatus.PAID);
-	}
-
 	public BookingResponse cancel(long userId, long bookingId) {
 		Booking cancelled = transaction.execute(status -> {
 			Booking booking = findOwned(userId, bookingId);
