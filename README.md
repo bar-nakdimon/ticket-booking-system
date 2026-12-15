@@ -1,98 +1,236 @@
 # Ticket Booking System
 
-A backend where many users compete for the same seats without double booking.
+[![CI](https://github.com/bar-nakdimon/ticket-booking-system/actions/workflows/ci.yml/badge.svg)](https://github.com/bar-nakdimon/ticket-booking-system/actions/workflows/ci.yml)
+![Java 21](https://img.shields.io/badge/Java-21-E76F00?logo=openjdk&logoColor=white)
+![Spring Boot 4.2](https://img.shields.io/badge/Spring_Boot-4.2-6DB33F?logo=springboot&logoColor=white)
+![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
+![Redis 8](https://img.shields.io/badge/Redis-8-FF4438?logo=redis&logoColor=white)
+![Kafka 4.2](https://img.shields.io/badge/Kafka-4.2-231F20?logo=apachekafka&logoColor=white)
 
-The hard part of selling tickets is not saving a booking. It is what happens when two people click the same seat at the
-same moment, when a payment is delivered twice, or when the application crashes halfway. This project is built around
-those cases, and tests them.
+A ticket booking backend in Java and Spring Boot, built for the moment when everyone wants the same seat.
 
-![The demo page: a seat map, a race between two users, and the requests that the page sent](docs/images/demo.jpg)
+Thousands of users can click on one seat, and exactly one of them gets it. Payments run in the background, survive a crash, and never charge twice.
 
-## How a booking works
+<a href="docs/images/full-page.jpg">
+  <img src="docs/images/demo.jpg" alt="Ticket Booking System – demo page" width="100%">
+</a>
+
+**This is a working application, not a mockup.** Every seat, hold and conflict on the page comes from the real API and database. Only the card payment is simulated.
+
+**[See the full page](docs/images/full-page.jpg)** · **[Run it yourself](#setup-and-running)**
+
+---
+
+## Table of Contents
+
+- [Overview](#overview)
+- [Features](#features)
+- [Architecture](#architecture)
+- [Tech Stack](#tech-stack)
+- [Benchmark Results](#benchmark-results)
+- [Project Structure](#project-structure)
+- [Setup and Running](#setup-and-running)
+- [API Documentation (Swagger)](#api-documentation-swagger)
+- [Testing](#testing)
+- [Application Flow](#application-flow)
+
+---
+
+## Overview
+
+Saving a booking is the easy part of selling tickets. The hard part is what happens when two people click the same seat, when a payment request arrives twice, or when the application crashes halfway.
+
+A booking goes through these steps:
+
+1. The user holds up to six seats for ten minutes
+2. Redis rejects requests for seats that are already taken, before they reach the database
+3. PostgreSQL makes the final decision, so only one request can win a seat
+4. The payment is saved together with its Kafka message, and the card is charged in the background
+5. The seats become sold, or are released if the user did not pay in time
+
+---
+
+## Features
+
+- **No double booking**, even when thousands of requests compete for one seat
+- **Background payments** with Kafka, including retries and a dead letter queue
+- **Transactional Outbox** – a crash between PostgreSQL and Kafka cannot lose a payment
+- **Idempotent payments** – a double click or a repeated message charges the card once
+- **Automatic refund** if the hold expired while the card was being charged
+- **Keeps working without Redis** – slower, but still correct
+- **JWT authentication** with user and administrator roles, and a limit on login attempts
+
+---
+
+## Architecture
 
 ```mermaid
 flowchart LR
-    U[User] -->|hold tickets| R{Redis:<br>already taken?}
-    R -->|yes| X[409 Conflict]
-    R -->|no| P[(PostgreSQL:<br>conditional UPDATE)]
-    P -->|0 rows changed| X
-    P -->|held for 10 minutes| H[Booking: HOLD]
-    H -->|pay| O[(Payment + outbox<br>in one transaction)]
-    O --> K[[Kafka]]
-    K --> C[Charge the card]
-    C --> D[Booking: PAID<br>Tickets: SOLD]
-    H -->|not paid in time| E[Booking: EXPIRED<br>Tickets released]
+    Web["Demo Page<br/>HTML · CSS · JavaScript"] -->|"HTTP + JWT"| API
+    subgraph APP["Spring Boot application"]
+        API["REST API<br/>Spring Security"] --> BOOK["Booking<br/>holds · limits · expiry"]
+        API --> PAY["Payments<br/>outbox · charging · refunds"]
+    end
+    BOOK -->|"1. already taken?"| R[("Redis")]
+    BOOK -->|"2. take the seat"| DB[("PostgreSQL")]
+    PAY -->|"payment + message"| DB
+    PAY <-->|"payment messages"| K[["Kafka"]]
 ```
 
-- **PostgreSQL decides who gets a ticket.** The check and the change are one statement, so only one request can win.
-- **Redis only saves work.** It rejects most losing requests before they reach the database. If it fails, booking still works.
-- **Payments survive crashes.** The payment and its message are saved together (Transactional Outbox) and sent to Kafka afterwards.
-- **Nobody can take the whole venue.** A user can have up to six tickets per event, even with many requests at once.
-- **Retries do not charge twice.** Duplicate requests and messages are recognized, and a charge for an expired booking is refunded.
+The system is a **modular monolith**: one application with a package for each business area.
 
-## Measured results
+- **PostgreSQL** – the source of truth. It decides who gets each seat.
+- **Redis** – rejects most losing requests early and caches event lists. It is never the only guard against double booking.
+- **Kafka** – carries payment messages, so a slow payment provider does not keep the user waiting.
+- **Payment provider** – simulated inside the application. No real money is involved.
 
-Measured on one laptop, so they compare approaches and do not predict production speed.
+### How double booking is prevented
 
-| Question | Result |
+The check and the change are one statement, so there is no gap between them:
+
+```sql
+UPDATE tickets SET status = 'HELD' WHERE id = ? AND status = 'AVAILABLE'
+```
+
+If two requests compete, the second one waits for the first, finds that the seat is no longer available, and changes 0 rows. The user gets `409 Conflict`.
+
+---
+
+## Tech Stack
+
+| Layer | Technology |
 |---|---|
-| Does a simple "check, then save" double book? | Yes: the same 500 tickets were "sold" up to 5,000 times |
-| Conditional UPDATE or explicit locking? | About 30% less time when users want different tickets |
-| What does Redis save? | 5,000 rejected requests: about 0.2 s instead of 5.5 s, with no database access |
-| What does Redis cost? | A successful hold and cancellation is about 10% to 25% slower, and was up to 45% slower in earlier runs |
+| Backend | Java 21, Spring Boot, Spring Data JPA |
+| Security | Spring Security, JWT, BCrypt |
+| Database | PostgreSQL, Flyway (schema migrations) |
+| Cache and fast rejection | Redis, with a Lua script that holds several seats together |
+| Messaging | Kafka |
+| API documentation | Swagger UI / OpenAPI |
+| Testing | JUnit 5, Mockito, Testcontainers |
+| Containerization | Docker Compose |
+| CI | GitHub Actions – builds and runs all tests on every push |
+| Demo page | HTML, CSS, JavaScript, served by the same application |
 
-Details: [locking comparison](docs/locking-comparison.md).
+---
 
-## Stack
+## Benchmark Results
 
-Java 21, Spring Boot, Spring Security (JWT), Spring Data JPA, PostgreSQL, Flyway, Redis, Kafka, Swagger/OpenAPI, JUnit 5,
-Mockito, Testcontainers, Docker Compose, GitHub Actions.
+<img src="docs/images/benchmarks.png" alt="5,000 attempts to buy 500 tickets: check then save sold 5,000, conditional UPDATE sold 500. Rejecting 5,000 late requests: 5.5 s with PostgreSQL only, 0.2 s with Redis. Holding 5,000 different tickets in two runs: 3.3 and 2.6 s with a pessimistic lock, 2.3 and 1.8 s with a conditional UPDATE." width="100%">
 
-It is a modular monolith: one application with a package per business area (`events`, `booking`, `payments`, `users`,
-`notifications`, `security`). The demo page is plain HTML, CSS and JavaScript, served by the same application.
+Everything ran on one laptop, so the numbers compare approaches and do not predict production speed. Redis also has a price: a *successful* hold and cancellation took about 10% to 25% longer with it, and up to 45% in earlier runs.
 
-## Run locally
+Full details: [locking approaches compared](docs/locking-comparison.md)
 
-Requires JDK 21 and Docker. Maven is downloaded by the wrapper.
+---
+
+## Project Structure
 
 ```
+ticket-booking-system/
+├── src/main/java/       # The application, with a package for each business area
+├── src/main/resources/  # Settings, database migrations and the demo page
+├── src/test/            # Tests and benchmarks
+├── docs/                # Locking comparison and images
+└── docker-compose.yml   # PostgreSQL, Redis and Kafka
+```
+
+---
+
+## Setup and Running
+
+You need [JDK 21](https://adoptium.net/temurin/releases/?version=21) and [Docker Desktop](https://www.docker.com/products/docker-desktop/), running. Maven is downloaded automatically.
+
+### Step 1 — Get the code and start the services
+
+```bash
+git clone https://github.com/bar-nakdimon/ticket-booking-system.git
+cd ticket-booking-system
 docker compose up -d --wait
+```
+
+### Step 2 — Start the application
+
+On Windows (PowerShell):
+
+```powershell
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"
+```
+
+On macOS and Linux:
+
+```bash
 ./mvnw spring-boot:run "-Dspring-boot.run.profiles=dev"
 ```
 
-On Windows PowerShell, use `.\mvnw.cmd` instead of `./mvnw`.
+Then open **[http://localhost:8080](http://localhost:8080)**. A demo event and two users are ready. To stop, press `Ctrl+C` and run `docker compose down`.
 
-Then open <http://localhost:8080>. The demo page has an event and two users ready: reserve seats, pay, and let both users race for
-the same seat. Everything on it uses the real API.
+<details>
+<summary><b>Settings</b> — running without the demo, and simulating failed payments</summary>
 
-To use the API directly, open <http://localhost:8080/swagger-ui.html>:
+<br>
 
-1. Log in as the demo administrator (`admin@example.com` / `admin-password`), and paste the token after clicking **Authorize**.
-2. Create a venue and an event.
-3. Register a regular user, log in, and replace the token.
-4. Hold a ticket and pay, with any unique text as the `Idempotency-Key`. Payment finishes in the background, so read the
-   booking a moment later to see `PAID`.
+The `dev` profile needs no settings. Without it, use environment variables:
 
-To see failures, set `payments.mock-result` to `DECLINE` or `UNAVAILABLE` in `application.properties`.
+| Variable | Meaning |
+|---|---|
+| `JWT_SECRET` | Required, at least 32 bytes. Signs the login tokens |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Create the first administrator at startup |
 
-Without the `dev` profile, set `JWT_SECRET` (at least 32 bytes), and `ADMIN_EMAIL` and `ADMIN_PASSWORD` to create the first
-administrator.
+To see payments fail, set `payments.mock-result` to `DECLINE` or `UNAVAILABLE` in [`application.properties`](src/main/resources/application.properties).
 
-## Test
+</details>
 
-```
+---
+
+## API Documentation (Swagger)
+
+Once the application is running, the interactive docs are at [http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html).
+
+Protected endpoints need a token: log in through `/api/auth/login`, click **Authorize** and paste the token. The demo administrator is `admin@example.com` / `admin-password`.
+
+<details>
+<summary><b>All endpoints</b></summary>
+
+<br>
+
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| POST | `/api/auth/register` | — | Create an account |
+| POST | `/api/auth/login` | — | Log in, get a JWT |
+| GET | `/api/events` | — | List events |
+| GET | `/api/events/{id}/tickets` | — | List the tickets of an event |
+| POST | `/api/venues` | Admin | Create a venue with its seats |
+| POST | `/api/events` | Admin | Create an event and its tickets |
+| POST | `/api/bookings` | JWT | Hold tickets |
+| GET | `/api/bookings` | JWT | List the user's latest bookings |
+| GET | `/api/bookings/{id}` | JWT | Get one of the user's bookings |
+| POST | `/api/bookings/{id}/pay` | JWT | Pay, with an `Idempotency-Key` header |
+| POST | `/api/bookings/{id}/cancel` | JWT | Cancel a hold |
+
+</details>
+
+---
+
+## Testing
+
+165 tests run on every push, against real PostgreSQL, Redis and Kafka containers. They cover parallel requests for the same seat, duplicate messages, crashes in the middle of a payment, services that stop answering, and permissions.
+
+The main safeguards were also removed one at a time, to confirm that a test fails without them.
+
+```bash
 ./mvnw verify
 ```
 
-Docker must be running: the tests start real PostgreSQL, Redis and Kafka containers. They cover races between parallel
-transactions, duplicate messages, crashes, and Redis and Kafka that stop answering.
+Docker must be running. On Windows, use `.\mvnw.cmd verify`.
 
-## Known limits
+---
 
-This is a portfolio project, not a production system. Before going online it would need HTTPS, password reset and email
-verification, a real payment provider, cleanup of old outbox messages, and paging of long lists. Until then, it accepts connections only from the
-local machine.
+## Application Flow
 
-## Documentation
+Choose seats on the map and reserve them. They are yours for ten minutes, and the payment finishes in the background.
 
-- [Locking approaches compared](docs/locking-comparison.md)
+<img src="docs/images/step-choose.png" alt="Two seats are chosen" width="32%"> <img src="docs/images/step-hold.png" alt="The seats are on hold, with a timer" width="32%"> <img src="docs/images/step-paid.png" alt="The booking is paid" width="32%">
+
+The page also lets you send the same payment twice, and let two users race for one seat. Every request and its answer is listed, including the `409 Conflict` of the user who lost:
+
+<img src="docs/images/live-requests.png" alt="A list of requests with their status and time" width="100%">
