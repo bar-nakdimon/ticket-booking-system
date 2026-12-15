@@ -2,13 +2,13 @@
 
 A backend where many users compete for the same seats without double booking.
 
-**Status:** in development. The booking flow works and is tested under concurrency. Redis is next.
+**Status:** in development. The booking flow works, is tested under concurrency and uses Redis to reduce database load.
+Kafka is next.
 
 ## Stack
 
-Java 21, Spring Boot, Maven, PostgreSQL, Spring Data JPA, Flyway, Swagger/OpenAPI, Testcontainers,
-Docker Compose, GitHub Actions.
-Redis, Kafka and JWT security are planned for later stages.
+Java 21, Spring Boot, Maven, PostgreSQL, Spring Data JPA, Flyway, Redis, Swagger/OpenAPI,
+Testcontainers, Docker Compose, GitHub Actions. Kafka and JWT security are planned for later stages.
 
 ## Run locally
 
@@ -33,7 +33,7 @@ On Windows PowerShell, use `.\mvnw.cmd` instead of `./mvnw`.
 ./mvnw verify
 ```
 
-Tests start their own PostgreSQL container, so Docker must be running.
+Tests start their own PostgreSQL and Redis containers, so Docker must be running.
 
 ## Documentation
 
