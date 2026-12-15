@@ -3,6 +3,7 @@ package com.barnakdimon.ticketbooking;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import java.time.Instant;
 import java.util.List;
 
 import com.barnakdimon.ticketbooking.security.TokenService;
@@ -27,6 +28,8 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 @IntegrationTest
 public abstract class ApiTestSupport {
 
+	protected static final Instant EVENT_START = Instant.parse("2099-01-01T18:00:00Z");
+
 	@Autowired
 	protected MockMvcTester mvc;
 
@@ -37,6 +40,9 @@ public abstract class ApiTestSupport {
 	protected StringRedisTemplate redis;
 
 	@Autowired
+	protected MovableClock clock;
+
+	@Autowired
 	private TokenService tokens;
 
 	@Autowired
@@ -44,6 +50,7 @@ public abstract class ApiTestSupport {
 
 	@AfterEach
 	void deleteData() {
+		clock.reset();
 		jdbc.sql("TRUNCATE users, venues, seats, events, tickets, bookings, booking_tickets, payments, outbox").update();
 		clearRedis();
 	}
@@ -89,8 +96,8 @@ public abstract class ApiTestSupport {
 
 	protected long createEvent(long venueId) {
 		return id(post("/api/events", """
-				{"venueId": %d, "name": "Concert", "startsAt": "2099-01-01T18:00:00Z", "ticketPrice": 99.90}"""
-			.formatted(venueId)));
+				{"venueId": %d, "name": "Concert", "startsAt": "%s", "ticketPrice": 99.90}"""
+			.formatted(venueId, EVENT_START)));
 	}
 
 	protected List<Long> ticketIds(long eventId) {

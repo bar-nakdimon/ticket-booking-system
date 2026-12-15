@@ -232,7 +232,7 @@ class PaymentTests extends ApiTestSupport {
 		};
 		var payment = pauseKafkaWhile(() -> {
 			var requested = paymentService.request(user, booking, "key");
-			jdbc.sql("UPDATE bookings SET expires_at = now() - interval '1 hour'").update();
+			clock.advance(Duration.ofMinutes(10));
 			return requested;
 		});
 

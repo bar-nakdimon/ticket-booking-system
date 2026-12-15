@@ -90,7 +90,7 @@ class AuthTests extends ApiTestSupport {
 		// Even the correct password, and even if the email is typed differently.
 		assertThat(login(EMAIL, PASSWORD)).hasStatus(HttpStatus.TOO_MANY_REQUESTS);
 		assertThat(login("USER@Example.com", PASSWORD)).hasStatus(HttpStatus.TOO_MANY_REQUESTS);
-		// Not exact, because the clock inside Docker can be adjusted while the test runs.
+		// Not exact: Redis uses the clock inside Docker, which can be adjusted while the test runs.
 		assertThat(redis.getExpire("login:attempts:" + EMAIL)).isBetween(14 * 60L, 15 * 60L + 5);
 	}
 
