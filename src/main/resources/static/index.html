@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Ticket Booking System</title>
+	<meta name="description" content="A Java and Spring Boot backend where many users compete for the same seats without double booking.">
+	<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+	<link rel="stylesheet" href="css/style.css">
+	<script src="js/ui.js" defer></script>
+	<script src="js/api.js" defer></script>
+	<script src="js/demo.js" defer></script>
+</head>
+<body>
+
+<p class="problem" id="problem" role="alert" hidden></p>
+
+<header class="hero" id="top">
+	<nav class="nav wrap" aria-label="Main">
+		<a class="brand" href="#top"><img src="img/icon.svg" alt="" width="34" height="34">Ticket Booking System</a>
+		<div class="nav-links">
+			<a href="#demo">Demo</a>
+			<a href="#architecture">Architecture</a>
+			<a href="#results">Results</a>
+		</div>
+		<div class="nav-actions">
+			<a class="button small" href="https://github.com/bar-nakdimon/ticket-booking-system">GitHub</a>
+			<a class="button small" href="swagger-ui.html">Swagger</a>
+		</div>
+	</nav>
+	<div class="wrap hero-text">
+		<h1>One seat. Thousands of clicks. <span>One winner.</span></h1>
+		<p>A ticket booking backend in Java and Spring Boot, built for the moment when everyone wants the same seat.</p>
+		<a class="button primary" href="#demo">Book a seat</a>
+	</div>
+</header>
+
+<main class="wrap">
+
+	<section id="demo" class="booking" aria-label="Live demo">
+		<div class="card event">
+			<div class="event-info">
+				<img class="poster" src="img/poster.svg" alt="A concert crowd under purple stage lights">
+				<div>
+					<h2 id="event-name"></h2>
+					<p id="event-place"></p>
+					<p id="event-date"></p>
+					<p class="price"><strong id="event-price"></strong> per seat</p>
+				</div>
+			</div>
+			<div class="map">
+				<div class="stage">Stage</div>
+				<div class="seats" id="seats" role="group" aria-label="Seat map"></div>
+				<ul class="legend">
+					<li><i class="dot available"></i>Available</li>
+					<li><i class="dot selected"></i>Selected</li>
+					<li><i class="dot held"></i>Held</li>
+					<li><i class="dot sold"></i>Sold</li>
+				</ul>
+			</div>
+		</div>
+
+		<aside class="card panel" aria-label="Your booking">
+			<h2>Your booking</h2>
+			<div class="users" id="users" role="group" aria-label="Demo user"></div>
+			<dl>
+				<div><dt>Seats</dt><dd id="chosen"></dd></div>
+				<div><dt>Booking</dt><dd id="booking-status"></dd></div>
+				<div><dt>Payment</dt><dd id="payment-status"></dd></div>
+				<div><dt>Time left to pay</dt><dd id="timer" class="timer"></dd></div>
+				<div><dt>Seats used</dt><dd id="used"></dd></div>
+				<div class="total"><dt>Total</dt><dd id="total"></dd></div>
+			</dl>
+			<p class="message" id="message" role="status"></p>
+			<div class="actions">
+				<button class="button primary" id="reserve" type="button" disabled>Reserve</button>
+				<button class="button primary" id="pay" type="button" disabled>Pay</button>
+				<button class="button" id="cancel" type="button" disabled>Cancel</button>
+			</div>
+			<button class="link" id="reset" type="button" disabled>Reset demo</button>
+		</aside>
+	</section>
+
+	<section class="experiments" aria-label="Experiments">
+		<div class="card">
+			<h2>Two users, one seat</h2>
+			<p>Alice and Bob send a request for the same seat at the same moment.</p>
+			<button class="button primary" id="race" type="button" disabled>Run the race</button>
+			<div class="responses" id="race-result"></div>
+		</div>
+		<div class="card">
+			<h2>Pay twice, get charged once</h2>
+			<p>The same payment request is sent twice, as if the user double-clicked or the network retried.</p>
+			<button class="button primary" id="duplicate" type="button" disabled>Send it twice</button>
+			<div class="responses" id="duplicate-result"></div>
+		</div>
+	</section>
+
+	<section class="card log" aria-labelledby="log-title">
+		<div class="log-head">
+			<h2 id="log-title">Live requests</h2>
+			<button class="link" id="clear-log" type="button">Clear</button>
+		</div>
+		<p>What this page sent to the server, and the answer. Automatic refreshes are not shown.</p>
+		<ol id="log"></ol>
+		<p class="log-empty">Reserve a seat to see the next request.</p>
+	</section>
+
+	<section id="architecture">
+		<h2 class="section-title">What happens when you book</h2>
+		<p class="lead">One Spring Boot application, split into modules. PostgreSQL always has the final word.</p>
+		<ol class="flow">
+			<li class="card"><b>Redis</b><h3>Is it already taken?</h3><p>Most losing requests stop here, before they reach the database. If Redis is down, booking still works.</p></li>
+			<li class="card"><b>PostgreSQL</b><h3>One winner</h3><p>The check and the change are a single UPDATE, so two users can never both get the seat.</p></li>
+			<li class="card"><b>Outbox</b><h3>Nothing gets lost</h3><p>The payment and its message are saved in one transaction, so a crash cannot separate them.</p></li>
+			<li class="card"><b>Kafka</b><h3>Charge in the background</h3><p>Failed charges are retried, then moved to a dead letter queue. Duplicate messages are ignored.</p></li>
+			<li class="card"><b>PostgreSQL</b><h3>Seat sold</h3><p>Payment, booking and tickets change together. If the hold already expired, the charge is refunded.</p></li>
+		</ol>
+	</section>
+
+	<section id="results">
+		<h2 class="section-title">Benchmark results</h2>
+		<p class="lead">Each approach compared side by side on the same laptop.</p>
+		<div class="results">
+			<figure class="card">
+				<figcaption><h3>5,000 attempts to buy 500 tickets</h3><p>Successful sales in the worst round</p></figcaption>
+				<div class="bar bad" style="--size: 100%"><span>Check, then save</span><b>5,000</b></div>
+				<div class="bar good" style="--size: 10%"><span>Conditional UPDATE</span><b>500</b></div>
+			</figure>
+			<figure class="card">
+				<figcaption><h3>Rejecting 5,000 late requests</h3><p>Time for all of them, from 50 threads</p></figcaption>
+				<div class="bar" style="--size: 100%"><span>PostgreSQL only</span><b>5.5 s</b></div>
+				<div class="bar good" style="--size: 4%"><span>With Redis</span><b>0.2 s</b></div>
+			</figure>
+			<figure class="card">
+				<figcaption><h3>Holding 5,000 different tickets</h3><p>Median time of two benchmark runs</p></figcaption>
+				<div class="bar" style="--size: 100%"><span>Pessimistic lock</span><b>3.3 / 2.6 s</b></div>
+				<div class="bar good" style="--size: 70%"><span>Conditional UPDATE</span><b>2.3 / 1.8 s</b></div>
+			</figure>
+		</div>
+	</section>
+
+	<section aria-labelledby="stack-title">
+		<h2 class="section-title" id="stack-title">Built with</h2>
+		<div class="card stack">
+			<div>
+				<h3>Backend</h3>
+				<ul><li>Java 21</li><li>Spring Boot</li><li>Spring Security (JWT)</li><li>Spring Data JPA</li></ul>
+			</div>
+			<div>
+				<h3>Data and messaging</h3>
+				<ul><li>PostgreSQL</li><li>Redis</li><li>Kafka</li><li>Flyway</li></ul>
+			</div>
+			<div>
+				<h3>Testing</h3>
+				<ul><li>JUnit 5</li><li>Mockito</li><li>Testcontainers</li></ul>
+			</div>
+			<div>
+				<h3>Tools</h3>
+				<ul><li>Docker Compose</li><li>GitHub Actions</li><li>Swagger / OpenAPI</li></ul>
+			</div>
+		</div>
+	</section>
+</main>
+
+<footer class="wrap">
+	<p>Built by <b>Bar Nakdimon</b></p>
+	<div>
+		<a href="https://www.linkedin.com/in/bar-nakdimon/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 0 1-2.063-2.065 2.064 2.064 0 1 1 2.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg>LinkedIn</a>
+		<a href="https://github.com/bar-nakdimon" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>GitHub</a>
+	</div>
+	<p>Payments are simulated. No real money is involved.</p>
+</footer>
+
+</body>
+</html>

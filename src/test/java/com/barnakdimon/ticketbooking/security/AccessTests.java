@@ -34,6 +34,10 @@ class AccessTests extends ApiTestSupport {
 			// method, path, guest, user, admin
 			"GET,  /api/events,              200, 200, 200", //
 			"GET,  /api/events/999/tickets,  404, 404, 404", //
+			"GET,  /,                        200, 200, 200", //
+			"GET,  /css/style.css,           200, 200, 200", //
+			"GET,  /api/demo,                404, 404, 404", // only in the dev profile
+			"POST, /api/demo/reset,          401, 404, 404", //
 			"GET,  /v3/api-docs,             200, 200, 200", //
 			"POST, /api/auth/register,       400, 400, 400", //
 			"POST, /api/auth/login,          400, 400, 400", //

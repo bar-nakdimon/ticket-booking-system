@@ -41,6 +41,13 @@ class SecurityConfig {
 				.permitAll()
 				.requestMatchers(HttpMethod.GET, "/api/events", "/api/events/*/tickets")
 				.permitAll()
+				.requestMatchers(HttpMethod.GET, "/", "/index.html", "/css/**", "/js/**", "/img/**", "/fonts/**")
+				.permitAll()
+				// The demo endpoints exist only in the dev profile. Elsewhere they return 404.
+				.requestMatchers(HttpMethod.GET, "/api/demo")
+				.permitAll()
+				.requestMatchers(HttpMethod.POST, "/api/demo/reset")
+				.authenticated()
 				.requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**")
 				.permitAll()
 				.requestMatchers(HttpMethod.POST, "/api/venues", "/api/events")

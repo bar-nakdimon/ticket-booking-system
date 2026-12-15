@@ -6,6 +6,8 @@ The hard part of selling tickets is not saving a booking. It is what happens whe
 same moment, when a payment is delivered twice, or when the application crashes halfway. This project is built around
 those cases, and tests them.
 
+![The demo page: a seat map, a race between two users, and the requests that the page sent](docs/images/demo.jpg)
+
 ## How a booking works
 
 ```mermaid
@@ -47,7 +49,7 @@ Java 21, Spring Boot, Spring Security (JWT), Spring Data JPA, PostgreSQL, Flyway
 Mockito, Testcontainers, Docker Compose, GitHub Actions.
 
 It is a modular monolith: one application with a package per business area (`events`, `booking`, `payments`, `users`,
-`notifications`, `security`).
+`notifications`, `security`). The demo page is plain HTML, CSS and JavaScript, served by the same application.
 
 ## Run locally
 
@@ -60,7 +62,10 @@ docker compose up -d --wait
 
 On Windows PowerShell, use `.\mvnw.cmd` instead of `./mvnw`.
 
-Then open <http://localhost:8080/swagger-ui.html>:
+Then open <http://localhost:8080>. The demo page has an event and two users ready: reserve seats, pay, and let both users race for
+the same seat. Everything on it uses the real API.
+
+To use the API directly, open <http://localhost:8080/swagger-ui.html>:
 
 1. Log in as the demo administrator (`admin@example.com` / `admin-password`), and paste the token after clicking **Authorize**.
 2. Create a venue and an event.
