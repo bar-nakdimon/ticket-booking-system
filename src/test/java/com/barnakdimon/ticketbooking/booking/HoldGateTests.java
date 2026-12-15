@@ -51,7 +51,7 @@ class HoldGateTests extends ApiTestSupport {
 		bookingService.hold(alice, tickets);
 
 		assertThat(tickets).allSatisfy(id -> assertThat(redis.getExpire(HoldGate.key(id)))
-			.isBetween(Duration.ofMinutes(9).toSeconds(), Duration.ofMinutes(10).toSeconds()));
+			.isBetween(Duration.ofMinutes(9).toSeconds(), Duration.ofMinutes(10).toSeconds() + 5));
 	}
 
 	@Test

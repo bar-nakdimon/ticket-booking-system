@@ -150,25 +150,24 @@ class BookingApiTests extends ApiTestSupport {
 		assertThat(hold(alice)).hasStatus(HttpStatus.BAD_REQUEST);
 		assertThat(hold(alice, 999_999L)).hasStatus(HttpStatus.NOT_FOUND);
 		assertThat(hold(999_999L, tickets.get(0))).hasStatus(HttpStatus.NOT_FOUND);
-		assertThat(post("/api/bookings", "{\"ticketIds\": [1]}")).hasStatus(HttpStatus.BAD_REQUEST);
 	}
 
 	private MvcTestResult hold(long userId, Long... ticketIds) {
 		return mvc.post()
 			.uri("/api/bookings")
-			.header("X-User-Id", userId)
+			.header("Authorization", userToken(userId))
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"ticketIds\": " + Arrays.toString(ticketIds) + "}")
 			.exchange();
 	}
 
 	private MvcTestResult find(long userId, long bookingId) {
-		return mvc.get().uri("/api/bookings/{id}", bookingId).header("X-User-Id", userId).exchange();
+		return mvc.get().uri("/api/bookings/{id}", bookingId).header("Authorization", userToken(userId)).exchange();
 	}
 
 	private MvcTestResult action(long userId, long bookingId, String action) {
 		return mvc.post().uri("/api/bookings/{id}/{action}", bookingId, action)
-			.header("X-User-Id", userId)
+			.header("Authorization", userToken(userId))
 			.header("Idempotency-Key", UUID.randomUUID())
 			.exchange();
 	}

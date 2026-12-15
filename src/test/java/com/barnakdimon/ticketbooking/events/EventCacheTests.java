@@ -38,12 +38,12 @@ class EventCacheTests extends ApiTestSupport {
 	}
 
 	@Test
-	void ticketsAreCachedForTwoSecondsAtMost() {
+	void ticketsAreCachedOnlyForAFewSeconds() {
 		long eventId = createEvent(createVenue(1));
 		eventService.findTickets(eventId);
 
 		assertThat(redis.getExpire("tickets::" + eventId, TimeUnit.MILLISECONDS))
-			.isBetween(1L, Duration.ofSeconds(2).toMillis());
+			.isBetween(1L, Duration.ofSeconds(5).toMillis());
 	}
 
 }

@@ -5,6 +5,8 @@ import static org.awaitility.Awaitility.await;
 
 import java.util.List;
 
+import com.barnakdimon.ticketbooking.security.TokenService;
+import com.barnakdimon.ticketbooking.users.Role;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
@@ -33,6 +35,9 @@ public abstract class ApiTestSupport {
 
 	@Autowired
 	protected StringRedisTemplate redis;
+
+	@Autowired
+	private TokenService tokens;
 
 	@Autowired
 	private EntityManagerFactory entityManagerFactory;
@@ -95,8 +100,17 @@ public abstract class ApiTestSupport {
 			.list();
 	}
 
+	protected String userToken(long userId) {
+		return "Bearer " + tokens.create(userId, Role.USER);
+	}
+
+	protected String adminToken() {
+		return "Bearer " + tokens.create(0, Role.ADMIN);
+	}
+
+	/** Sends the request as an administrator. */
 	protected MvcTestResult post(String path, String json) {
-		return mvc.post().uri(path).contentType(MediaType.APPLICATION_JSON).content(json).exchange();
+		return mvc.post().uri(path).header("Authorization", adminToken()).contentType(MediaType.APPLICATION_JSON).content(json).exchange();
 	}
 
 	protected static long id(MvcTestResult result) {
