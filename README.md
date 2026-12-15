@@ -15,7 +15,9 @@ Thousands of users can click on one seat, and exactly one of them gets it. Payme
   <img src="docs/images/demo.jpg" alt="Ticket Booking System – demo page" width="100%">
 </a>
 
-**[See the full page](docs/images/full-page.jpg)**
+**This is a working application, not a mockup.** Every seat, hold and conflict on the page comes from the real API and database. Only the card payment is simulated.
+
+**[See the full page](docs/images/full-page.jpg)** · **[Run it yourself](#setup-and-running)**
 
 ---
 
