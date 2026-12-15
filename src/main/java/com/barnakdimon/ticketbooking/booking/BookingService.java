@@ -65,8 +65,10 @@ class BookingService {
 		}
 		try {
 			return transaction.execute(status -> {
-				userService.requireExists(userId);
-				ticketService.hold(ticketIds);
+				// Parallel requests of one user wait here. Otherwise each could miss the others' tickets.
+				userService.lock(userId);
+				long eventId = ticketService.hold(ticketIds);
+				requireWithinLimit(userId, eventId, ticketIds.size());
 				Instant expiresAt = clock.instant().plus(properties.holdDuration());
 				return BookingResponse.from(bookings.save(new Booking(userId, expiresAt, ticketIds, token)));
 			});
@@ -74,6 +76,14 @@ class BookingService {
 		catch (RuntimeException ex) {
 			gate.leave(ticketIds, token);
 			throw ex;
+		}
+	}
+
+	/** If this throws, the transaction rolls back and the tickets are free again. */
+	private void requireWithinLimit(long userId, long eventId, int requested) {
+		List<Long> active = bookings.findActiveTicketIds(userId, clock.instant());
+		if (ticketService.countInEvent(active, eventId) + requested > properties.maxTickets()) {
+			throw new ConflictException("You can have up to " + properties.maxTickets() + " tickets for one event");
 		}
 	}
 

@@ -34,6 +34,9 @@ interface TicketRepository extends JpaRepository<Ticket, Long> {
 	@Query("select t.event.id from Ticket t where t.id in :ids")
 	List<Long> findEventIds(Collection<Long> ids);
 
+	@Query("select count(t) from Ticket t where t.id in :ids and t.event.id = :eventId")
+	long countInEvent(Collection<Long> ids, long eventId);
+
 	@Query("select sum(t.price) from Ticket t where t.id in :ids")
 	BigDecimal sumPrices(Collection<Long> ids);
 

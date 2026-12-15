@@ -133,6 +133,37 @@ class BookingApiTests extends ApiTestSupport {
 	}
 
 	@Test
+	void limitsTicketsPerUserAndEvent() {
+		List<Long> many = ticketIds(createEvent(createVenue(9)));
+		long paid = id(hold(alice, many.get(0), many.get(1), many.get(2)));
+		action(alice, paid, "pay");
+		awaitPaid(paid);
+		long cancelled = id(hold(alice, many.get(3), many.get(4), many.get(5)));
+
+		assertThat(hold(alice, many.get(6))).hasStatus(HttpStatus.CONFLICT)
+			.bodyJson()
+			.extractingPath("$.detail")
+			.isEqualTo("You can have up to 6 tickets for one event");
+		assertThat(hold(bob, many.get(6))).hasStatus(HttpStatus.CREATED); // the refused ticket is free again
+		assertThat(hold(alice, tickets.get(0))).hasStatus(HttpStatus.CREATED); // another event
+
+		action(alice, cancelled, "cancel");
+		assertThat(hold(alice, many.get(3), many.get(4), many.get(5), many.get(7))).hasStatus(HttpStatus.CONFLICT);
+		assertThat(hold(alice, many.get(3), many.get(4), many.get(5))).hasStatus(HttpStatus.CREATED);
+	}
+
+	@Test
+	void expiredHoldDoesNotCountEvenBeforeTheJobRuns() {
+		List<Long> many = ticketIds(createEvent(createVenue(7)));
+		hold(alice, many.subList(0, 6).toArray(Long[]::new));
+		assertThat(hold(alice, many.get(6))).hasStatus(HttpStatus.CONFLICT);
+
+		clock.advance(HOLD_DURATION);
+
+		assertThat(hold(alice, many.get(6))).hasStatus(HttpStatus.CREATED);
+	}
+
+	@Test
 	void hidesBookingsOfOtherUsers() {
 		long bookingId = id(hold(alice, tickets.get(0)));
 

@@ -11,8 +11,10 @@ import com.barnakdimon.ticketbooking.common.NotFoundException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
-/** Not transactional on purpose: hashing is slow and must not hold a database connection. */
+/** Methods that hash are not transactional: hashing is slow and must not hold a database connection. */
 @Service
 public class UserService {
 
@@ -63,8 +65,10 @@ public class UserService {
 			.map(user -> new UserAccount(user.getId(), user.getRole()));
 	}
 
-	public void requireExists(long userId) {
-		if (!users.existsById(userId)) {
+	/** Until the caller's transaction ends, other transactions that lock the same user wait. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void lock(long userId) {
+		if (users.lockById(userId).isEmpty()) {
 			throw new NotFoundException("User " + userId + " not found");
 		}
 	}
