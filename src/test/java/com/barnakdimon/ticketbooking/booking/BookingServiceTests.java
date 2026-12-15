@@ -17,13 +17,17 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import com.barnakdimon.ticketbooking.common.ConflictException;
 import com.barnakdimon.ticketbooking.common.InvalidRequestException;
 import com.barnakdimon.ticketbooking.events.TicketService;
 import com.barnakdimon.ticketbooking.users.UserService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionOperations;
 
 /** Business rules only, without Spring or a database. */
 class BookingServiceTests {
@@ -34,8 +38,15 @@ class BookingServiceTests {
 
 	private final TicketService ticketService = mock(TicketService.class);
 
-	private final BookingService service = new BookingService(bookings, ticketService, mock(UserService.class),
-			new BookingProperties(Duration.ofMinutes(10), 2), Clock.fixed(NOW, ZoneOffset.UTC));
+	private final HoldGate gate = mock(HoldGate.class);
+
+	private final BookingService service = new BookingService(bookings, ticketService, mock(UserService.class), gate,
+			TransactionOperations.withoutTransaction(), new BookingProperties(Duration.ofMinutes(10), 2), Clock.fixed(NOW, ZoneOffset.UTC));
+
+	@BeforeEach
+	void openGate() {
+		when(gate.tryEnter(any(), any())).thenReturn(true);
+	}
 
 	@Test
 	void holdExpiresAfterTheConfiguredTime() {
@@ -72,11 +83,24 @@ class BookingServiceTests {
 		assertThatThrownBy(() -> service.hold(1, List.of(5L))).isInstanceOf(ConflictException.class);
 
 		verify(bookings, never()).save(any());
+		var token = ArgumentCaptor.forClass(UUID.class);
+		verify(gate).tryEnter(any(), token.capture());
+		verify(gate).leave(List.of(5L), token.getValue());
+	}
+
+	@Test
+	void closedGateStopsTheRequestAndKeepsTheOtherHold() {
+		when(gate.tryEnter(any(), any())).thenReturn(false);
+
+		assertThatThrownBy(() -> service.hold(1, List.of(5L))).isInstanceOf(ConflictException.class);
+
+		verifyNoInteractions(ticketService, bookings);
+		verify(gate, never()).leave(any(), any());
 	}
 
 	@Test
 	void doesNotSellTicketsWhenBookingIsNoLongerOnHold() {
-		when(bookings.findByIdAndUserId(9, 1)).thenReturn(Optional.of(new Booking(1L, NOW, List.of(5L))));
+		when(bookings.findByIdAndUserId(9, 1)).thenReturn(Optional.of(new Booking(1L, NOW, List.of(5L), UUID.randomUUID())));
 		when(bookings.markPaid(anyLong(), any())).thenReturn(0);
 
 		assertThatThrownBy(() -> service.pay(1, 9)).isInstanceOf(ConflictException.class);

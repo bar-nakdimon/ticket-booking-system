@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
+import java.util.UUID;
 
 import com.barnakdimon.ticketbooking.common.ConflictException;
 import com.barnakdimon.ticketbooking.common.InvalidRequestException;
@@ -14,8 +15,13 @@ import com.barnakdimon.ticketbooking.users.UserService;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
-/** Each public method is one transaction: the booking and its tickets change together or not at all. */
+/**
+ * A booking and its tickets always change in one transaction. Methods that also use {@link HoldGate}
+ * start the transaction in code instead of with an annotation, because Redis must be asked before
+ * the transaction starts and cleaned up only after it ends.
+ */
 @Service
 @EnableConfigurationProperties(BookingProperties.class)
 class BookingService {
@@ -26,20 +32,25 @@ class BookingService {
 
 	private final UserService userService;
 
+	private final HoldGate gate;
+
+	private final TransactionOperations transaction;
+
 	private final BookingProperties properties;
 
 	private final Clock clock;
 
 	BookingService(BookingRepository bookings, TicketService ticketService, UserService userService,
-			BookingProperties properties, Clock clock) {
+			HoldGate gate, TransactionOperations transaction, BookingProperties properties, Clock clock) {
 		this.bookings = bookings;
 		this.ticketService = ticketService;
 		this.userService = userService;
+		this.gate = gate;
+		this.transaction = transaction;
 		this.properties = properties;
 		this.clock = clock;
 	}
 
-	@Transactional
 	public BookingResponse hold(long userId, List<Long> ticketIds) {
 		if (ticketIds.size() > properties.maxTickets()) {
 			throw new InvalidRequestException("A booking can include up to " + properties.maxTickets() + " tickets");
@@ -47,11 +58,23 @@ class BookingService {
 		if (new HashSet<>(ticketIds).size() != ticketIds.size()) {
 			throw new InvalidRequestException("The same ticket was requested more than once");
 		}
-		userService.requireExists(userId);
 
-		ticketService.hold(ticketIds);
-		Instant expiresAt = clock.instant().plus(properties.holdDuration());
-		return BookingResponse.from(bookings.save(new Booking(userId, expiresAt, ticketIds)));
+		UUID token = UUID.randomUUID();
+		if (!gate.tryEnter(ticketIds, token)) {
+			throw new ConflictException("One or more tickets are not available");
+		}
+		try {
+			return transaction.execute(status -> {
+				userService.requireExists(userId);
+				ticketService.hold(ticketIds);
+				Instant expiresAt = clock.instant().plus(properties.holdDuration());
+				return BookingResponse.from(bookings.save(new Booking(userId, expiresAt, ticketIds, token)));
+			});
+		}
+		catch (RuntimeException ex) {
+			gate.leave(ticketIds, token);
+			throw ex;
+		}
 	}
 
 	@Transactional(readOnly = true)
@@ -70,14 +93,17 @@ class BookingService {
 		return BookingResponse.withStatus(booking, BookingStatus.PAID);
 	}
 
-	@Transactional
 	public BookingResponse cancel(long userId, long bookingId) {
-		Booking booking = findOwned(userId, bookingId);
-		if (bookings.markCancelled(bookingId) == 0) {
-			throw new ConflictException("Booking " + bookingId + " is no longer on hold");
-		}
-		ticketService.release(booking.getTicketIds());
-		return BookingResponse.withStatus(booking, BookingStatus.CANCELLED);
+		Booking cancelled = transaction.execute(status -> {
+			Booking booking = findOwned(userId, bookingId);
+			if (bookings.markCancelled(bookingId) == 0) {
+				throw new ConflictException("Booking " + bookingId + " is no longer on hold");
+			}
+			ticketService.release(booking.getTicketIds());
+			return booking;
+		});
+		leaveGate(cancelled);
+		return BookingResponse.withStatus(cancelled, BookingStatus.CANCELLED);
 	}
 
 	@Transactional(readOnly = true)
@@ -86,10 +112,23 @@ class BookingService {
 	}
 
 	/** Does nothing if the booking was paid or cancelled in the meantime. */
-	@Transactional
 	public void expire(long bookingId) {
-		if (bookings.markExpired(bookingId, clock.instant()) == 1) {
-			ticketService.release(bookings.findById(bookingId).orElseThrow().getTicketIds());
+		Booking expired = transaction.execute(status -> {
+			if (bookings.markExpired(bookingId, clock.instant()) == 0) {
+				return null;
+			}
+			Booking booking = bookings.findById(bookingId).orElseThrow();
+			ticketService.release(booking.getTicketIds());
+			return booking;
+		});
+		if (expired != null) {
+			leaveGate(expired);
+		}
+	}
+
+	private void leaveGate(Booking booking) {
+		if (booking.getHoldToken() != null) {
+			gate.leave(booking.getTicketIds(), booking.getHoldToken());
 		}
 	}
 

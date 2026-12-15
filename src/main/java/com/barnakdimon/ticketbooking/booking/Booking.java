@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
@@ -37,6 +38,9 @@ class Booking {
 
 	private Instant expiresAt;
 
+	/** Proves ownership of this booking's entries in {@link HoldGate}. Null for old bookings. */
+	private UUID holdToken;
+
 	@ElementCollection
 	@CollectionTable(name = "booking_tickets", joinColumns = @JoinColumn(name = "booking_id"))
 	@Column(name = "ticket_id")
@@ -45,11 +49,12 @@ class Booking {
 	protected Booking() {
 	}
 
-	Booking(Long userId, Instant expiresAt, Collection<Long> ticketIds) {
+	Booking(Long userId, Instant expiresAt, Collection<Long> ticketIds, UUID holdToken) {
 		this.userId = userId;
 		this.status = BookingStatus.HOLD;
 		this.expiresAt = expiresAt;
 		this.ticketIds.addAll(ticketIds);
+		this.holdToken = holdToken;
 	}
 
 	Long getId() {
@@ -62,6 +67,10 @@ class Booking {
 
 	Instant getExpiresAt() {
 		return expiresAt;
+	}
+
+	UUID getHoldToken() {
+		return holdToken;
 	}
 
 	List<Long> getTicketIds() {

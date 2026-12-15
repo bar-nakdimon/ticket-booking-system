@@ -5,6 +5,9 @@ import java.util.List;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.AfterEach;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.connection.RedisConnection;
+import org.springframework.data.redis.core.RedisCallback;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
@@ -23,9 +26,20 @@ public abstract class ApiTestSupport {
 	@Autowired
 	protected JdbcClient jdbc;
 
+	@Autowired
+	protected StringRedisTemplate redis;
+
 	@AfterEach
 	void deleteData() {
 		jdbc.sql("TRUNCATE users, venues, seats, events, tickets, bookings, booking_tickets, payments").update();
+		clearRedis();
+	}
+
+	protected void clearRedis() {
+		redis.execute((RedisCallback<Void>) (RedisConnection connection) -> {
+			connection.serverCommands().flushAll();
+			return null;
+		});
 	}
 
 	protected long createUser(String email) {
