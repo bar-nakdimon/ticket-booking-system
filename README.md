@@ -2,12 +2,51 @@
 
 A backend where many users compete for the same seats without double booking.
 
-**Status:** in development. Booking, Redis and payments through Kafka work. Security is next.
+The hard part of selling tickets is not saving a booking. It is what happens when two people click the same seat at the
+same moment, when a payment is delivered twice, or when the application crashes halfway. This project is built around
+those cases, and tests them.
+
+## How a booking works
+
+```mermaid
+flowchart LR
+    U[User] -->|hold tickets| R{Redis:<br>already taken?}
+    R -->|yes| X[409 Conflict]
+    R -->|no| P[(PostgreSQL:<br>conditional UPDATE)]
+    P -->|0 rows changed| X
+    P -->|held for 10 minutes| H[Booking: HOLD]
+    H -->|pay| O[(Payment + outbox<br>in one transaction)]
+    O --> K[[Kafka]]
+    K --> C[Charge the card]
+    C --> D[Booking: PAID<br>Tickets: SOLD]
+    H -->|not paid in time| E[Booking: EXPIRED<br>Tickets released]
+```
+
+- **PostgreSQL decides who gets a ticket.** The check and the change are one statement, so only one request can win.
+- **Redis only saves work.** It rejects most losing requests before they reach the database. If it fails, booking still works.
+- **Payments survive crashes.** The payment and its message are saved together (Transactional Outbox) and sent to Kafka afterwards.
+- **Retries do not charge twice.** Duplicate requests and messages are recognized, and a charge for an expired booking is refunded.
+
+## Measured results
+
+Measured on one laptop, so they compare approaches and do not predict production speed.
+
+| Question | Result |
+|---|---|
+| Does a simple "check, then save" double book? | Yes: the same 500 tickets were "sold" up to 5,000 times |
+| Conditional UPDATE or explicit locking? | About 30% less time when users want different tickets |
+| What does Redis save? | 5,000 rejected requests: about 0.2 s instead of 5.3 s, with no database access |
+| What does Redis cost? | A successful hold and cancellation is about 35% to 45% slower |
+
+Details: [locking comparison](docs/locking-comparison.md).
 
 ## Stack
 
-Java 21, Spring Boot, Maven, PostgreSQL, Spring Data JPA, Flyway, Redis, Kafka, Swagger/OpenAPI,
-Testcontainers, Docker Compose, GitHub Actions. JWT security is planned for the last stage.
+Java 21, Spring Boot, Spring Security (JWT), Spring Data JPA, PostgreSQL, Flyway, Redis, Kafka, Swagger/OpenAPI, JUnit 5,
+Mockito, Testcontainers, Docker Compose, GitHub Actions.
+
+It is a modular monolith: one application with a package per business area (`events`, `booking`, `payments`, `users`,
+`notifications`, `security`).
 
 ## Run locally
 
@@ -18,16 +57,20 @@ docker compose up -d --wait
 ./mvnw spring-boot:run "-Dspring-boot.run.profiles=dev"
 ```
 
-The `dev` profile creates two demo users and prints their ids in the log. Then open
-<http://localhost:8080/swagger-ui.html>, create a venue and an event, and hold tickets by sending a
-demo user's id in the `X-User-Id` header.
-
-To pay, also send any unique text in the `Idempotency-Key` header. Payment finishes in the background, so read
-the booking a moment later to see the result. Set `payments.mock-result` to `DECLINE` or `UNAVAILABLE` to see failures.
-
-There is no authentication yet, so the application accepts connections from this machine only.
-
 On Windows PowerShell, use `.\mvnw.cmd` instead of `./mvnw`.
+
+Then open <http://localhost:8080/swagger-ui.html>:
+
+1. Log in as the demo administrator (`admin@example.com` / `admin-password`), and paste the token after clicking **Authorize**.
+2. Create a venue and an event.
+3. Register a regular user, log in, and replace the token.
+4. Hold a ticket and pay, with any unique text as the `Idempotency-Key`. Payment finishes in the background, so read the
+   booking a moment later to see `PAID`.
+
+To see failures, set `payments.mock-result` to `DECLINE` or `UNAVAILABLE` in `application.properties`.
+
+Without the `dev` profile, set `JWT_SECRET` (at least 32 bytes), and `ADMIN_EMAIL` and `ADMIN_PASSWORD` to create the first
+administrator.
 
 ## Test
 
@@ -35,7 +78,14 @@ On Windows PowerShell, use `.\mvnw.cmd` instead of `./mvnw`.
 ./mvnw verify
 ```
 
-Tests start their own PostgreSQL, Redis and Kafka containers, so Docker must be running.
+Docker must be running: the tests start real PostgreSQL, Redis and Kafka containers. They cover races between parallel
+transactions, duplicate messages, crashes, and Redis and Kafka that stop answering.
+
+## Known limits
+
+This is a portfolio project, not a production system. Before going online it would need HTTPS, password reset and email
+verification, a real payment provider, and cleanup of old outbox messages. Until then, it accepts connections only from the
+local machine.
 
 ## Documentation
 
