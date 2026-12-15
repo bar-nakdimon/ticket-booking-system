@@ -65,6 +65,20 @@ class EventApiTests extends ApiTestSupport {
 		assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
 	}
 
+	/** These pass validation, and only PostgreSQL refuses them. */
+	@Test
+	void rejectsValuesThatTheDatabaseCannotStore() {
+		assertThat(post("/api/events", """
+				{"venueId": %d, "name": "Concert", "startsAt": "+999999-01-01T00:00:00Z", "ticketPrice": 10}"""
+			.formatted(createVenue(1)))).hasStatus(HttpStatus.BAD_REQUEST);
+		assertThat(post("/api/venues", """
+				{"name": "a\\u0000", "city": "Tel Aviv", "sections": [{"name": "A", "rows": 1, "seatsPerRow": 1}]}"""))
+			.hasStatus(HttpStatus.BAD_REQUEST)
+			.bodyJson()
+			.extractingPath("$.detail")
+			.isEqualTo("The request contains an invalid value");
+	}
+
 	@Test
 	void returnsNotFoundForUnknownEventOrVenue() {
 		assertThat(mvc.get().uri("/api/events/999999/tickets")).hasStatus(HttpStatus.NOT_FOUND);

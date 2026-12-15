@@ -106,11 +106,32 @@ class BookingConcurrencyTests extends ApiTestSupport {
 		Collections.reverse(reversed);
 		List<Callable<BookingResponse>> holds = new ArrayList<>();
 		for (int i = 0; i < 4; i++) {
-			holds.add(() -> service.hold(user, tickets));
-			holds.add(() -> service.hold(user, reversed));
+			// Different users, because requests of one user wait for each other and cannot deadlock.
+			long first = createUser("first" + i + "@example.com");
+			long second = createUser("second" + i + "@example.com");
+			holds.add(() -> service.hold(first, tickets));
+			holds.add(() -> service.hold(second, reversed));
 		}
 
 		assertOneWinner(Concurrently.run(holds));
+	}
+
+	/** Every request is for other tickets, so only the limit can stop them. */
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	void parallelRequestsCannotPassTheLimitPerUser(boolean withRedis) throws Exception {
+		BookingService service = withRedis ? bookingService : withoutRedis();
+		List<Callable<BookingResponse>> holds = new ArrayList<>();
+		for (long ticket : ticketIds(createEvent(createVenue(20)))) {
+			holds.add(() -> service.hold(user, List.of(ticket)));
+		}
+
+		var outcomes = Concurrently.run(holds);
+
+		assertThat(outcomes).filteredOn(Outcome::succeeded).hasSize(6);
+		assertThat(outcomes).filteredOn(outcome -> !outcome.succeeded())
+			.extracting(Outcome::error)
+			.hasOnlyElementsOfType(ConflictException.class);
 	}
 
 	@RepeatedTest(10)

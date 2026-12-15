@@ -18,6 +18,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.BatchSize;
 
 /**
  * Refers to the user and tickets by id, because they belong to other modules. The status changes
@@ -42,6 +43,7 @@ class Booking {
 	private UUID holdToken;
 
 	@ElementCollection
+	@BatchSize(size = 50) // a list of bookings loads its tickets in one query, not one per booking
 	@CollectionTable(name = "booking_tickets", joinColumns = @JoinColumn(name = "booking_id"))
 	@Column(name = "ticket_id")
 	private Set<Long> ticketIds = new HashSet<>();

@@ -70,6 +70,11 @@ class AuthTests extends ApiTestSupport {
 	}
 
 	@Test
+	void rejectsLoginWithAnUnreadableEmail() {
+		assertThat(login("a\\u0000@example.com", PASSWORD)).hasStatus(HttpStatus.BAD_REQUEST);
+	}
+
+	@Test
 	void wrongPasswordAndUnknownEmailLookTheSame() throws Exception {
 		register(EMAIL, PASSWORD);
 

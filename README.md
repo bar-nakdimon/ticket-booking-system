@@ -25,6 +25,7 @@ flowchart LR
 - **PostgreSQL decides who gets a ticket.** The check and the change are one statement, so only one request can win.
 - **Redis only saves work.** It rejects most losing requests before they reach the database. If it fails, booking still works.
 - **Payments survive crashes.** The payment and its message are saved together (Transactional Outbox) and sent to Kafka afterwards.
+- **Nobody can take the whole venue.** A user can have up to six tickets per event, even with many requests at once.
 - **Retries do not charge twice.** Duplicate requests and messages are recognized, and a charge for an expired booking is refunded.
 
 ## Measured results
@@ -35,8 +36,8 @@ Measured on one laptop, so they compare approaches and do not predict production
 |---|---|
 | Does a simple "check, then save" double book? | Yes: the same 500 tickets were "sold" up to 5,000 times |
 | Conditional UPDATE or explicit locking? | About 30% less time when users want different tickets |
-| What does Redis save? | 5,000 rejected requests: about 0.2 s instead of 5.3 s, with no database access |
-| What does Redis cost? | A successful hold and cancellation is about 35% to 45% slower |
+| What does Redis save? | 5,000 rejected requests: about 0.2 s instead of 5.5 s, with no database access |
+| What does Redis cost? | A successful hold and cancellation is about 10% to 25% slower, and was up to 45% slower in earlier runs |
 
 Details: [locking comparison](docs/locking-comparison.md).
 
@@ -84,7 +85,7 @@ transactions, duplicate messages, crashes, and Redis and Kafka that stop answeri
 ## Known limits
 
 This is a portfolio project, not a production system. Before going online it would need HTTPS, password reset and email
-verification, a real payment provider, and cleanup of old outbox messages. Until then, it accepts connections only from the
+verification, a real payment provider, cleanup of old outbox messages, and paging of long lists. Until then, it accepts connections only from the
 local machine.
 
 ## Documentation

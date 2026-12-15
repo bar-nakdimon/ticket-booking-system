@@ -34,8 +34,11 @@ public class TicketService {
 		this.clock = clock;
 	}
 
-	/** Holds all the given tickets, or throws so that the transaction rolls back and none is held. */
-	public void hold(Collection<Long> ticketIds) {
+	/**
+	 * Holds all the given tickets, or throws so that the transaction rolls back and none is held.
+	 * @return the event of the tickets
+	 */
+	public long hold(Collection<Long> ticketIds) {
 		List<Long> eventIds = tickets.findEventIds(ticketIds);
 		if (eventIds.size() != ticketIds.size()) {
 			throw new NotFoundException("One or more tickets were not found");
@@ -43,7 +46,8 @@ public class TicketService {
 		if (new HashSet<>(eventIds).size() > 1) {
 			throw new InvalidRequestException("All tickets in a booking must be for the same event");
 		}
-		if (!events.existsByIdAndStartsAtAfter(eventIds.getFirst(), clock.instant())) {
+		long eventId = eventIds.getFirst();
+		if (!events.existsByIdAndStartsAtAfter(eventId, clock.instant())) {
 			throw new ConflictException("The event has already started");
 		}
 		for (long id : inLockOrder(ticketIds)) {
@@ -51,6 +55,12 @@ public class TicketService {
 				throw new ConflictException("Ticket " + id + " is not available");
 			}
 		}
+		return eventId;
+	}
+
+	/** How many of the given tickets belong to the event. */
+	public long countInEvent(Collection<Long> ticketIds, long eventId) {
+		return tickets.countInEvent(ticketIds, eventId);
 	}
 
 	public BigDecimal totalPrice(Collection<Long> ticketIds) {
