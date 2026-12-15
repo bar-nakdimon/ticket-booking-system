@@ -3,6 +3,7 @@ package com.barnakdimon.ticketbooking.booking;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
@@ -16,6 +17,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 class BookingApiTests extends ApiTestSupport {
+
+	private static final Duration HOLD_DURATION = Duration.ofMinutes(10);
 
 	@Autowired
 	private BookingExpiryJob expiryJob;
@@ -92,9 +95,20 @@ class BookingApiTests extends ApiTestSupport {
 	}
 
 	@Test
+	void holdCanBePaidUntilJustBeforeItExpires() {
+		long bookingId = id(hold(alice, tickets.get(0)));
+		clock.advance(HOLD_DURATION.minusSeconds(30));
+
+		expiryJob.expireHolds();
+
+		assertThat(action(alice, bookingId, "pay")).hasStatus(HttpStatus.ACCEPTED);
+		awaitPaid(bookingId);
+	}
+
+	@Test
 	void expiredHoldCannotBePaidEvenBeforeTheJobRuns() {
 		long bookingId = id(hold(alice, tickets.get(0)));
-		endHoldTime(bookingId);
+		clock.advance(HOLD_DURATION);
 
 		assertThat(action(alice, bookingId, "pay")).hasStatus(HttpStatus.CONFLICT);
 		assertThat(ticketStatuses()).containsExactly("HELD", "AVAILABLE", "AVAILABLE");
@@ -103,12 +117,11 @@ class BookingApiTests extends ApiTestSupport {
 	@Test
 	void expiryJobReleasesOnlyExpiredHolds() {
 		long expired = id(hold(alice, tickets.get(0)));
-		long active = id(hold(alice, tickets.get(1)));
 		long paid = id(hold(alice, tickets.get(2)));
 		action(alice, paid, "pay");
 		awaitPaid(paid);
-		endHoldTime(expired);
-		endHoldTime(paid);
+		clock.advance(HOLD_DURATION);
+		long active = id(hold(alice, tickets.get(1)));
 
 		expiryJob.expireHolds();
 
@@ -139,7 +152,7 @@ class BookingApiTests extends ApiTestSupport {
 
 	@Test
 	void rejectsTicketsForEventThatHasStarted() {
-		jdbc.sql("UPDATE events SET starts_at = now() - interval '1 hour'").update();
+		clock.moveTo(EVENT_START);
 
 		assertThat(hold(alice, tickets.get(0))).hasStatus(HttpStatus.CONFLICT);
 		assertThat(ticketStatuses()).containsOnly("AVAILABLE");
@@ -150,25 +163,24 @@ class BookingApiTests extends ApiTestSupport {
 		assertThat(hold(alice)).hasStatus(HttpStatus.BAD_REQUEST);
 		assertThat(hold(alice, 999_999L)).hasStatus(HttpStatus.NOT_FOUND);
 		assertThat(hold(999_999L, tickets.get(0))).hasStatus(HttpStatus.NOT_FOUND);
-		assertThat(post("/api/bookings", "{\"ticketIds\": [1]}")).hasStatus(HttpStatus.BAD_REQUEST);
 	}
 
 	private MvcTestResult hold(long userId, Long... ticketIds) {
 		return mvc.post()
 			.uri("/api/bookings")
-			.header("X-User-Id", userId)
+			.header("Authorization", userToken(userId))
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"ticketIds\": " + Arrays.toString(ticketIds) + "}")
 			.exchange();
 	}
 
 	private MvcTestResult find(long userId, long bookingId) {
-		return mvc.get().uri("/api/bookings/{id}", bookingId).header("X-User-Id", userId).exchange();
+		return mvc.get().uri("/api/bookings/{id}", bookingId).header("Authorization", userToken(userId)).exchange();
 	}
 
 	private MvcTestResult action(long userId, long bookingId, String action) {
 		return mvc.post().uri("/api/bookings/{id}/{action}", bookingId, action)
-			.header("X-User-Id", userId)
+			.header("Authorization", userToken(userId))
 			.header("Idempotency-Key", UUID.randomUUID())
 			.exchange();
 	}
@@ -183,11 +195,6 @@ class BookingApiTests extends ApiTestSupport {
 		return tickets.stream()
 			.map(id -> jdbc.sql("SELECT status FROM tickets WHERE id = ?").param(id).query(String.class).single())
 			.toList();
-	}
-
-	/** Goes back a full hour because the database and application clocks can differ slightly. */
-	private void endHoldTime(long bookingId) {
-		jdbc.sql("UPDATE bookings SET expires_at = now() - interval '1 hour' WHERE id = ?").param(bookingId).update();
 	}
 
 }

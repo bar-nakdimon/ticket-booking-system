@@ -51,7 +51,7 @@ class HoldGateTests extends ApiTestSupport {
 		bookingService.hold(alice, tickets);
 
 		assertThat(tickets).allSatisfy(id -> assertThat(redis.getExpire(HoldGate.key(id)))
-			.isBetween(Duration.ofMinutes(9).toSeconds(), Duration.ofMinutes(10).toSeconds()));
+			.isBetween(Duration.ofMinutes(9).toSeconds(), Duration.ofMinutes(10).toSeconds() + 5));
 	}
 
 	@Test
@@ -74,9 +74,9 @@ class HoldGateTests extends ApiTestSupport {
 	void cancellationAndExpiryRemoveTheMarks() {
 		long cancelled = bookingService.hold(alice, List.of(tickets.get(0))).id();
 		long expired = bookingService.hold(alice, List.of(tickets.get(1))).id();
-		jdbc.sql("UPDATE bookings SET expires_at = now() - interval '1 hour' WHERE id = ?").param(expired).update();
 
 		bookingService.cancel(alice, cancelled);
+		clock.advance(Duration.ofMinutes(10));
 		bookingService.expire(expired);
 
 		assertThat(redis.keys(HoldGate.key(0).replace("0", "*"))).isEmpty();

@@ -2,7 +2,7 @@ package com.barnakdimon.ticketbooking.booking;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -130,7 +130,7 @@ class BookingConcurrencyTests extends ApiTestSupport {
 	@RepeatedTest(10)
 	void expiringTheSameBookingTwiceReleasesItOnce() throws Exception {
 		long booking = holdAllTickets();
-		jdbc.sql("UPDATE bookings SET expires_at = now() - interval '1 hour'").update();
+		clock.advance(Duration.ofMinutes(10));
 		Callable<Void> expire = () -> {
 			bookingService.expire(booking);
 			return null;
@@ -143,7 +143,7 @@ class BookingConcurrencyTests extends ApiTestSupport {
 
 	private BookingService withoutRedis() {
 		return new BookingService(bookings, ticketService, userService, new OpenGate(), transaction, properties,
-				Clock.systemUTC());
+				clock);
 	}
 
 	/** Confirms a paid booking, and reports a refusal as an exception like the other operations do. */

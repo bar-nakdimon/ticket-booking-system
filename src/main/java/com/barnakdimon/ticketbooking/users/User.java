@@ -1,6 +1,8 @@
 package com.barnakdimon.ticketbooking.users;
 
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -18,12 +20,13 @@ class User {
 
 	private String passwordHash;
 
-	private String role;
+	@Enumerated(EnumType.STRING)
+	private Role role;
 
 	protected User() {
 	}
 
-	User(String email, String passwordHash, String role) {
+	User(String email, String passwordHash, Role role) {
 		this.email = email;
 		this.passwordHash = passwordHash;
 		this.role = role;
@@ -33,8 +36,12 @@ class User {
 		return id;
 	}
 
-	String getEmail() {
-		return email;
+	String getPasswordHash() {
+		return passwordHash;
+	}
+
+	Role getRole() {
+		return role;
 	}
 
 }

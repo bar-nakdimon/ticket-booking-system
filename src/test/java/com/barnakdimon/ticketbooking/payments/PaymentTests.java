@@ -232,7 +232,7 @@ class PaymentTests extends ApiTestSupport {
 		};
 		var payment = pauseKafkaWhile(() -> {
 			var requested = paymentService.request(user, booking, "key");
-			jdbc.sql("UPDATE bookings SET expires_at = now() - interval '1 hour'").update();
+			clock.advance(Duration.ofMinutes(10));
 			return requested;
 		});
 
@@ -279,11 +279,11 @@ class PaymentTests extends ApiTestSupport {
 
 	@Test
 	void requiresAnIdempotencyKey() {
-		assertThat(mvc.post().uri("/api/bookings/{id}/pay", booking).header("X-User-Id", user))
+		assertThat(mvc.post().uri("/api/bookings/{id}/pay", booking).header("Authorization", userToken(user)))
 			.hasStatus(HttpStatus.BAD_REQUEST);
 		assertThat(mvc.post()
 			.uri("/api/bookings/{id}/pay", booking)
-			.header("X-User-Id", user)
+			.header("Authorization", userToken(user))
 			.header("Idempotency-Key", " ")).hasStatus(HttpStatus.BAD_REQUEST);
 	}
 
@@ -312,14 +312,14 @@ class PaymentTests extends ApiTestSupport {
 	private long hold(long ticketId) {
 		return id(mvc.post()
 			.uri("/api/bookings")
-			.header("X-User-Id", user)
+			.header("Authorization", userToken(user))
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"ticketIds\": [%d]}".formatted(ticketId))
 			.exchange());
 	}
 
 	private void cancelBooking() {
-		assertThat(mvc.post().uri("/api/bookings/{id}/cancel", booking).header("X-User-Id", user)).hasStatusOk();
+		assertThat(mvc.post().uri("/api/bookings/{id}/cancel", booking).header("Authorization", userToken(user))).hasStatusOk();
 	}
 
 	private <T> T pauseKafkaWhile(Supplier<T> action) {
