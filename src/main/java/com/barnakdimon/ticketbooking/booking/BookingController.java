@@ -36,11 +36,6 @@ class BookingController {
 		return bookingService.find(userId, id);
 	}
 
-	@PostMapping("/{id}/pay")
-	BookingResponse pay(@RequestHeader(USER_HEADER) long userId, @PathVariable long id) {
-		return bookingService.pay(userId, id);
-	}
-
 	@PostMapping("/{id}/cancel")
 	BookingResponse cancel(@RequestHeader(USER_HEADER) long userId, @PathVariable long id) {
 		return bookingService.cancel(userId, id);

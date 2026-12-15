@@ -15,12 +15,14 @@ import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionOperations;
 
 /**
  * Measures what Redis changes. Not part of the normal build. Run it with:
  * {@code ./mvnw test -Dtest=HoldGateBenchmark}
  */
+@TestPropertySource(properties = "messaging.outbox-interval=1h") // would add to the database sessions
 class HoldGateBenchmark extends ApiTestSupport {
 
 	private static final int THREADS = 50;

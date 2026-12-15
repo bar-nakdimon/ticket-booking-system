@@ -34,6 +34,9 @@ interface TicketRepository extends JpaRepository<Ticket, Long> {
 	@Query("select t.event.id from Ticket t where t.id in :ids")
 	List<Long> findEventIds(Collection<Long> ids);
 
+	@Query("select sum(t.price) from Ticket t where t.id in :ids")
+	BigDecimal sumPrices(Collection<Long> ids);
+
 	/**
 	 * Checks and changes the status in one statement. If two transactions compete for the same
 	 * ticket, the second waits for the first, sees the new status and updates 0 rows.

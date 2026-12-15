@@ -33,6 +33,9 @@ class BookingConcurrencyTests extends ApiTestSupport {
 	private BookingService bookingService;
 
 	@Autowired
+	private BookingPayments bookingPayments;
+
+	@Autowired
 	private BookingRepository bookings;
 
 	@Autowired
@@ -114,16 +117,14 @@ class BookingConcurrencyTests extends ApiTestSupport {
 	void paymentAndCancellationCannotBothSucceed() throws Exception {
 		long booking = holdAllTickets();
 
-		assertOneWinner(Concurrently.run(List.of(() -> bookingService.pay(user, booking),
-				() -> bookingService.cancel(user, booking))));
+		assertOneWinner(Concurrently.run(List.of(() -> confirm(booking), () -> bookingService.cancel(user, booking))));
 	}
 
 	@RepeatedTest(10)
 	void bookingIsPaidOnlyOnce() throws Exception {
 		long booking = holdAllTickets();
 
-		assertOneWinner(Concurrently.run(List.of(() -> bookingService.pay(user, booking),
-				() -> bookingService.pay(user, booking))));
+		assertOneWinner(Concurrently.run(List.of(() -> confirm(booking), () -> confirm(booking))));
 	}
 
 	@RepeatedTest(10)
@@ -143,6 +144,14 @@ class BookingConcurrencyTests extends ApiTestSupport {
 	private BookingService withoutRedis() {
 		return new BookingService(bookings, ticketService, userService, new OpenGate(), transaction, properties,
 				Clock.systemUTC());
+	}
+
+	/** Confirms a paid booking, and reports a refusal as an exception like the other operations do. */
+	private BookingResponse confirm(long bookingId) {
+		if (!transaction.execute(status -> bookingPayments.confirm(bookingId))) {
+			throw new ConflictException("The booking could not be confirmed");
+		}
+		return bookingService.find(user, bookingId);
 	}
 
 	private long holdAllTickets() {

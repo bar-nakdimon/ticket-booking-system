@@ -1,5 +1,6 @@
 package com.barnakdimon.ticketbooking.events;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.Collection;
 import java.util.HashSet;
@@ -50,6 +51,10 @@ public class TicketService {
 				throw new ConflictException("Ticket " + id + " is not available");
 			}
 		}
+	}
+
+	public BigDecimal totalPrice(Collection<Long> ticketIds) {
+		return tickets.sumPrices(ticketIds);
 	}
 
 	public void sell(Collection<Long> ticketIds) {

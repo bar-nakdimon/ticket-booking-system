@@ -5,6 +5,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
+import com.barnakdimon.ticketbooking.payments.FakePaymentProvider;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
@@ -15,9 +16,10 @@ import org.springframework.context.annotation.Import;
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
-@SpringBootTest(properties = "booking.expiry-interval=1h")
+@SpringBootTest(properties = { "booking.expiry-interval=1h", "messaging.outbox-interval=100ms",
+		"messaging.retry-delay=50ms" })
 @AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@Import({ TestcontainersConfiguration.class, FakePaymentProvider.class })
 public @interface IntegrationTest {
 
 }

@@ -3,7 +3,6 @@ package com.barnakdimon.ticketbooking.booking;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -16,12 +15,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 import com.barnakdimon.ticketbooking.common.ConflictException;
 import com.barnakdimon.ticketbooking.common.InvalidRequestException;
 import com.barnakdimon.ticketbooking.events.TicketService;
+import com.barnakdimon.ticketbooking.messaging.Outbox;
 import com.barnakdimon.ticketbooking.users.UserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -100,12 +99,13 @@ class BookingServiceTests {
 
 	@Test
 	void doesNotSellTicketsWhenBookingIsNoLongerOnHold() {
-		when(bookings.findByIdAndUserId(9, 1)).thenReturn(Optional.of(new Booking(1L, NOW, List.of(5L), UUID.randomUUID())));
-		when(bookings.markPaid(anyLong(), any())).thenReturn(0);
+		var outbox = mock(Outbox.class);
+		var bookingPayments = new BookingPayments(bookings, ticketService, outbox, Clock.fixed(NOW, ZoneOffset.UTC));
+		when(bookings.markPaid(9, NOW)).thenReturn(0);
 
-		assertThatThrownBy(() -> service.pay(1, 9)).isInstanceOf(ConflictException.class);
+		assertThat(bookingPayments.confirm(9)).isFalse();
 
-		verifyNoInteractions(ticketService);
+		verifyNoInteractions(ticketService, outbox);
 	}
 
 	@Test
