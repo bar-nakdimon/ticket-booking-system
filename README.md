@@ -11,16 +11,11 @@ A ticket booking backend in Java and Spring Boot, built for the moment when ever
 
 Thousands of users can click on one seat, and exactly one of them gets it. Payments run in the background, survive a crash, and never charge twice.
 
-<img src="docs/images/demo.jpg" alt="Ticket Booking System – demo page" width="100%">
+<a href="docs/images/full-page.jpg">
+  <img src="docs/images/demo.jpg" alt="Ticket Booking System – demo page" width="100%">
+</a>
 
-<details>
-<summary><b>See the full page</b> (click to open)</summary>
-
-<br>
-
-<img src="docs/images/full-page.jpg" alt="The full demo page, from the seat map to the technologies" width="100%">
-
-</details>
+**[See the full page](docs/images/full-page.jpg)**
 
 ---
 
@@ -237,7 +232,3 @@ Choose seats on the map and reserve them. They are yours for ten minutes, and th
 The page also lets you send the same payment twice, and let two users race for one seat. Every request and its answer is listed, including the `409 Conflict` of the user who lost:
 
 <img src="docs/images/live-requests.png" alt="A list of requests with their status and time" width="100%">
-
----
-
-Built by **Bar Nakdimon** · [LinkedIn](https://www.linkedin.com/in/bar-nakdimon/) · [GitHub](https://github.com/bar-nakdimon)
