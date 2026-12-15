@@ -3,6 +3,7 @@
 /* Connects the page to the API. The server decides everything; this file only sends requests and shows the answers. */
 (() => {
 	const MAX_SEATS = 6;
+	const LIMIT_REACHED = `You can have up to ${MAX_SEATS} seats for this event. Reset the demo to start over.`;
 	const REFRESH_MS = 2000;
 	/** The server may answer with a seat map that is up to two seconds old, so our own changes win for a moment. */
 	const OWN_CHANGE_MS = 3000;
@@ -81,7 +82,11 @@
 	// Drawing
 
 	function draw() {
-		const { booking, payment, selected } = user;
+		const { selected } = user;
+		// With nothing in progress, show the last paid booking, so that it is not forgotten.
+		const booking = user.booking ?? (selected.size ? null : user.bookings.find(({ status }) => status === "PAID"));
+		const payment = booking?.status === "PAID" ? "SUCCEEDED" : user.payment;
+		const used = activeSeats(user).length;
 		const onHold = isOnHold(booking);
 		const expired = booking?.status === "HOLD" && !onHold;
 		const ids = booking ? booking.ticketIds : [...selected];
@@ -98,11 +103,13 @@
 			total: ids.reduce((sum, id) => sum + tickets.get(id).price, 0),
 			status: expired ? "Expired" : status[booking?.status],
 			payment: paymentStatus[payment],
+			used: `${used} of ${MAX_SEATS}`,
 			message: user.message || (expired ? "The time to pay ended. Choose seats to try again."
-				: ids.length ? "" : `Choose up to ${MAX_SEATS} seats on the map.`),
+				: onHold || selected.size ? "" : used < MAX_SEATS ? `You can choose up to ${MAX_SEATS - used} ${used ? "more " : ""}seats on the map.`
+				: LIMIT_REACHED),
 			error: user.error,
 			can: {
-				reserve: !busy && !booking && selected.size > 0,
+				reserve: !busy && selected.size > 0,
 				pay: !busy && onHold && payment !== "PENDING",
 				cancel: !busy && onHold
 			}
@@ -147,7 +154,7 @@
 			user.selected.add(id);
 			say(user, "");
 		} else {
-			say(user, `You can have up to ${MAX_SEATS} seats for this event. Reset the demo to start over.`);
+			say(user, LIMIT_REACHED);
 		}
 		draw();
 	}

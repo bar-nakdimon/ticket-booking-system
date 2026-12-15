@@ -63,13 +63,14 @@ const ui = (() => {
 		}));
 	}
 
-	/** @param booking seats, total, status, payment, message, error and which actions are allowed */
-	function showBooking({ seats, total, status, payment, message, error, can }) {
+	/** @param booking seats, total, status, payment, used, message, error and which actions are allowed */
+	function showBooking({ seats, total, status, payment, used, message, error, can }) {
 		const chips = element("div", "chips", "");
 		chips.append(...seats.map((seat) => element("span", "", seat)));
 		$("chosen").replaceChildren(seats.length ? chips : "None yet");
 		$("booking-status").textContent = status ?? "–";
 		$("payment-status").textContent = payment ?? "–";
+		$("used").textContent = used;
 		$("total").textContent = money(total);
 		$("message").textContent = message;
 		$("message").classList.toggle("error", Boolean(error));
