@@ -109,11 +109,7 @@ If two requests compete, the second one waits for the first, finds that the seat
 
 ## Benchmark Results
 
-| Test | Alternative | This project |
-|---|---|---|
-| 5,000 attempts to buy 500 tickets | Up to **5,000** "sold" (check, then save) | **500** sold |
-| Rejecting 5,000 late requests | 5.5 s (PostgreSQL only) | **0.2 s** (with Redis) |
-| Holding 5,000 different tickets, two runs | 3.3 / 2.6 s (pessimistic lock) | **2.3 / 1.8 s** (conditional `UPDATE`) |
+<img src="docs/images/benchmarks.png" alt="5,000 attempts to buy 500 tickets: check then save sold 5,000, conditional UPDATE sold 500. Rejecting 5,000 late requests: 5.5 s with PostgreSQL only, 0.2 s with Redis. Holding 5,000 different tickets in two runs: 3.3 and 2.6 s with a pessimistic lock, 2.3 and 1.8 s with a conditional UPDATE." width="100%">
 
 Everything ran on one laptop, so the numbers compare approaches and do not predict production speed. Redis also has a price: a *successful* hold and cancellation took about 10% to 25% longer with it, and up to 45% in earlier runs.
 
@@ -232,6 +228,15 @@ Choose seats on the map and reserve them. They are yours for ten minutes, and th
 The page also lets you send the same payment twice, and let two users race for one seat. Every request and its answer is listed, including the `409 Conflict` of the user who lost:
 
 <img src="docs/images/live-requests.png" alt="A list of requests with their status and time" width="100%">
+
+<details>
+<summary><b>See the full demo page</b></summary>
+
+<br>
+
+<img src="docs/images/full-page.jpg" alt="The full demo page, from the seat map to the technologies" width="100%">
+
+</details>
 
 ---
 
