@@ -8,11 +8,12 @@
 	<link rel="icon" href="img/icon.svg" type="image/svg+xml">
 	<link rel="stylesheet" href="css/style.css">
 	<script src="js/ui.js" defer></script>
-	<script src="js/preview.js" defer></script>
+	<script src="js/api.js" defer></script>
+	<script src="js/demo.js" defer></script>
 </head>
 <body>
 
-<p class="preview-note" id="preview-note">Design preview: sample data, not connected to the server yet</p>
+<p class="problem" id="problem" role="alert" hidden></p>
 
 <header class="hero" id="top">
 	<nav class="nav wrap" aria-label="Main">
@@ -71,11 +72,11 @@
 			</dl>
 			<p class="message" id="message" role="status"></p>
 			<div class="actions">
-				<button class="button primary" id="reserve" type="button">Reserve</button>
-				<button class="button primary" id="pay" type="button">Pay</button>
-				<button class="button" id="cancel" type="button">Cancel</button>
+				<button class="button primary" id="reserve" type="button" disabled>Reserve</button>
+				<button class="button primary" id="pay" type="button" disabled>Pay</button>
+				<button class="button" id="cancel" type="button" disabled>Cancel</button>
 			</div>
-			<button class="link" id="reset" type="button">Reset demo</button>
+			<button class="link" id="reset" type="button" disabled>Reset demo</button>
 		</aside>
 	</section>
 
@@ -83,15 +84,25 @@
 		<div class="card">
 			<h2>Two users, one seat</h2>
 			<p>Alice and Bob send a request for the same seat at the same moment.</p>
-			<button class="button primary" id="race" type="button">Run the race</button>
+			<button class="button primary" id="race" type="button" disabled>Run the race</button>
 			<div class="responses" id="race-result"></div>
 		</div>
 		<div class="card">
 			<h2>Pay twice, get charged once</h2>
 			<p>The same payment request is sent twice, as if the user double-clicked or the network retried.</p>
-			<button class="button primary" id="duplicate" type="button">Send it twice</button>
+			<button class="button primary" id="duplicate" type="button" disabled>Send it twice</button>
 			<div class="responses" id="duplicate-result"></div>
 		</div>
+	</section>
+
+	<section class="card log" aria-labelledby="log-title">
+		<div class="log-head">
+			<h2 id="log-title">Live requests</h2>
+			<button class="link" id="clear-log" type="button">Clear</button>
+		</div>
+		<p>What this page sent to the server, and the answer. Automatic refreshes are not shown.</p>
+		<ol id="log"></ol>
+		<p class="log-empty">Reserve a seat to see the next request.</p>
 	</section>
 
 	<section id="architecture">

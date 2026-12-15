@@ -98,5 +98,24 @@ const ui = (() => {
 		}));
 	}
 
-	return { $, showEvent, createSeats, showSeats, showUsers, showBooking, showTimer, showResponses };
+	/** Newest first. Only a few are kept, so that the card does not grow forever. */
+	function addToLog({ who, method, path, label, ok, ms }) {
+		const line = element("li", ok ? "ok" : "refused", "");
+		line.append(element("span", "who", who), element("span", "path", `${method} ${path}`),
+			element("b", "", label), element("span", "ms", `${ms} ms`));
+		$("log").prepend(line);
+		while ($("log").children.length > 8) {
+			$("log").lastElementChild.remove();
+		}
+	}
+
+	$("clear-log").addEventListener("click", () => $("log").replaceChildren());
+
+	/** An empty message hides it. */
+	function showProblem(message) {
+		$("problem").textContent = message;
+		$("problem").hidden = !message;
+	}
+
+	return { $, addToLog, showProblem, showEvent, createSeats, showSeats, showUsers, showBooking, showTimer, showResponses };
 })();

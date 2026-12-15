@@ -70,7 +70,7 @@ a {
 	margin-inline: auto;
 }
 
-.preview-note {
+.problem {
 	padding: 6px 16px;
 	background: var(--held);
 	color: #241700;
@@ -550,6 +550,69 @@ section {
 	color: var(--bad);
 }
 
+/* Request log */
+
+.log {
+	margin-top: 20px;
+}
+
+.log-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+}
+
+.log p {
+	margin-top: 8px;
+	color: var(--muted);
+}
+
+.log ol {
+	margin-top: 16px;
+	font: 400 .92rem/1.5 ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+}
+
+.log li {
+	display: grid;
+	grid-template-columns: 4.5em minmax(0, 1fr) 13em 5.5em;
+	gap: 4px 16px;
+	padding: 9px 0;
+	border-top: 1px solid var(--line);
+	animation: arrive .35s ease-out;
+}
+
+.log .path {
+	overflow-wrap: anywhere;
+}
+
+.log .who {
+	color: var(--lavender);
+}
+
+.log .ms {
+	color: var(--muted);
+	text-align: right;
+}
+
+.log .ok b {
+	color: var(--good);
+}
+
+.log .refused b {
+	color: var(--bad);
+}
+
+.log ol:not(:empty) + .log-empty {
+	display: none;
+}
+
+@keyframes arrive {
+	from {
+		opacity: 0;
+		transform: translateY(-8px);
+	}
+}
+
 /* Architecture */
 
 .flow {
@@ -744,6 +807,18 @@ footer {
 		grid-template-columns: minmax(0, 1fr);
 	}
 
+	.log li {
+		grid-template-columns: 4.5em minmax(0, 1fr) auto;
+	}
+
+	.log .path {
+		grid-column: 2 / -1;
+	}
+
+	.log b {
+		grid-column: 2;
+	}
+
 	.stack {
 		flex-direction: column;
 	}
@@ -753,5 +828,6 @@ footer {
 	* {
 		scroll-behavior: auto !important;
 		transition: none !important;
+		animation: none !important;
 	}
 }
