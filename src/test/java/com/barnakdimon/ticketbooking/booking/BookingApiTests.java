@@ -164,6 +164,22 @@ class BookingApiTests extends ApiTestSupport {
 	}
 
 	@Test
+	void listsOnlyTheUsersOwnBookingsNewestFirst() {
+		long first = id(hold(alice, tickets.get(0)));
+		hold(bob, tickets.get(1));
+		long last = id(hold(alice, tickets.get(2)));
+		action(alice, first, "cancel");
+
+		var result = mvc.get().uri("/api/bookings").header("Authorization", userToken(alice)).exchange();
+
+		assertThat(result).hasStatusOk().bodyJson().extractingPath("$.length()").isEqualTo(2);
+		assertThat(result).bodyJson().extractingPath("$[0].id").isEqualTo((int) last);
+		assertThat(result).bodyJson().extractingPath("$[0].ticketIds[0]").isEqualTo(tickets.get(2).intValue());
+		assertThat(result).bodyJson().extractingPath("$[1].id").isEqualTo((int) first);
+		assertThat(result).bodyJson().extractingPath("$[1].status").isEqualTo("CANCELLED");
+	}
+
+	@Test
 	void hidesBookingsOfOtherUsers() {
 		long bookingId = id(hold(alice, tickets.get(0)));
 

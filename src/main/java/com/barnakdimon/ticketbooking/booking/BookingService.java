@@ -87,6 +87,12 @@ class BookingService {
 		}
 	}
 
+	/** The latest 50, newest first. */
+	@Transactional(readOnly = true)
+	public List<BookingResponse> findLatest(long userId) {
+		return bookings.findTop50ByUserIdOrderByIdDesc(userId).stream().map(BookingResponse::from).toList();
+	}
+
 	@Transactional(readOnly = true)
 	public BookingResponse find(long userId, long bookingId) {
 		return BookingResponse.from(findOwned(userId, bookingId));

@@ -1,5 +1,7 @@
 package com.barnakdimon.ticketbooking.booking;
 
+import java.util.List;
+
 import com.barnakdimon.ticketbooking.security.CurrentUserId;
 import jakarta.validation.Valid;
 
@@ -26,6 +28,11 @@ class BookingController {
 	@ResponseStatus(HttpStatus.CREATED)
 	BookingResponse hold(@CurrentUserId Long userId, @Valid @RequestBody HoldRequest request) {
 		return bookingService.hold(userId, request.ticketIds());
+	}
+
+	@GetMapping
+	List<BookingResponse> findLatest(@CurrentUserId Long userId) {
+		return bookingService.findLatest(userId);
 	}
 
 	@GetMapping("/{id}")

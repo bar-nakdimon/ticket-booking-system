@@ -40,6 +40,7 @@ class AccessTests extends ApiTestSupport {
 			"POST, /api/venues,              401, 403, 400", //
 			"POST, /api/events,              401, 403, 400", //
 			"POST, /api/bookings,            401, 400, 400", //
+			"GET,  /api/bookings,            401, 200, 200", //
 			"GET,  /api/bookings/999,        401, 404, 404", //
 			"POST, /api/bookings/999/pay,    401, 400, 400", //
 			"POST, /api/bookings/999/cancel, 401, 404, 404", //

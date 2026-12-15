@@ -16,6 +16,8 @@ interface BookingRepository extends JpaRepository<Booking, Long> {
 
 	Optional<Booking> findByIdAndUserId(long id, long userId);
 
+	List<Booking> findTop50ByUserIdOrderByIdDesc(long userId);
+
 	/** Tickets the user paid for or still holds. An expired hold does not count, even before the job releases it. */
 	@Query("""
 			select t from Booking b join b.ticketIds t
