@@ -39,15 +39,15 @@ class EventCacheTests extends ApiTestSupport {
 		}
 	}
 
+	/** Repeated because a cache write that finishes in the background fails only sometimes. */
 	@Test
 	void newEventAppearsImmediately() {
 		long venueId = createVenue(1);
-		createEvent(venueId);
-		assertThat(eventService.findAll()).hasSize(1);
 
-		createEvent(venueId);
-
-		assertThat(eventService.findAll()).hasSize(2);
+		for (int count = 1; count <= 100; count++) {
+			createEvent(venueId);
+			assertThat(eventService.findAll()).hasSize(count);
+		}
 	}
 
 	@Test

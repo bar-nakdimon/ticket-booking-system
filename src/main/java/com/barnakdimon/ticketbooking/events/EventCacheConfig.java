@@ -7,6 +7,8 @@ import org.springframework.boot.cache.autoconfigure.RedisCacheManagerBuilderCust
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
+import org.springframework.data.redis.cache.RedisCacheWriter;
+import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.serializer.JacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext.SerializationPair;
 
@@ -26,9 +28,14 @@ class EventCacheConfig {
 	/** Ticket status changes all the time, so it is only kept briefly and never cleared by hand. */
 	private static final Duration TICKETS_TTL = Duration.ofSeconds(2);
 
+	/**
+	 * By default, cache writes and removals finish in the background, so an old list could still be
+	 * read, or even stored, after a new event was created. Immediate writes wait for Redis.
+	 */
 	@Bean
-	RedisCacheManagerBuilderCustomizer eventCaches(ObjectMapper json) {
+	RedisCacheManagerBuilderCustomizer eventCaches(RedisConnectionFactory redis, ObjectMapper json) {
 		return builder -> builder
+			.cacheWriter(RedisCacheWriter.create(redis, writer -> writer.immediateWrites()))
 			.withCacheConfiguration(EVENTS, listOf(EventResponse.class, EVENTS_TTL, json))
 			.withCacheConfiguration(TICKETS, listOf(TicketResponse.class, TICKETS_TTL, json));
 	}
