@@ -13,6 +13,15 @@ Thousands of users can click on one seat, and exactly one of them gets it. Payme
 
 <img src="docs/images/demo.jpg" alt="Ticket Booking System – demo page" width="100%">
 
+<details>
+<summary><b>See the full page</b> (click to open)</summary>
+
+<br>
+
+<img src="docs/images/full-page.jpg" alt="The full demo page, from the seat map to the technologies" width="100%">
+
+</details>
+
 ---
 
 ## Table of Contents
@@ -124,7 +133,7 @@ ticket-booking-system/
 ├── src/main/java/       # The application, with a package for each business area
 ├── src/main/resources/  # Settings, database migrations and the demo page
 ├── src/test/            # Tests and benchmarks
-├── docs/                # Locking comparison
+├── docs/                # Locking comparison and images
 └── docker-compose.yml   # PostgreSQL, Redis and Kafka
 ```
 
@@ -228,15 +237,6 @@ Choose seats on the map and reserve them. They are yours for ten minutes, and th
 The page also lets you send the same payment twice, and let two users race for one seat. Every request and its answer is listed, including the `409 Conflict` of the user who lost:
 
 <img src="docs/images/live-requests.png" alt="A list of requests with their status and time" width="100%">
-
-<details>
-<summary><b>See the full demo page</b></summary>
-
-<br>
-
-<img src="docs/images/full-page.jpg" alt="The full demo page, from the seat map to the technologies" width="100%">
-
-</details>
 
 ---
 
