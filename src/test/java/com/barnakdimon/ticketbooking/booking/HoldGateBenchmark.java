@@ -1,8 +1,8 @@
 package com.barnakdimon.ticketbooking.booking;
 
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.Callable;
 
@@ -57,6 +57,10 @@ class HoldGateBenchmark extends ApiTestSupport {
 		var withoutRedis = new BookingService(bookings, ticketService, userService, new OpenGate(), transaction,
 				properties, Clock.systemUTC());
 		long user = createUser("user@example.com");
+		List<Long> competitors = new ArrayList<>(); // requests of one user would wait for each other
+		for (int i = 0; i < THREADS; i++) {
+			competitors.add(createUser("user" + i + "@example.com"));
+		}
 		List<Long> taken = List.of(ticketIds(createEvent(createVenue(1))).getFirst());
 		withRedis.hold(user, taken);
 
@@ -70,7 +74,7 @@ class HoldGateBenchmark extends ApiTestSupport {
 				int option = (round + 1 + i) % 2; // alternate which one runs first
 				BookingService service = option == 0 ? withoutRedis : withRedis;
 				statistics.clear();
-				double rejectedMillis = time(() -> rejectedHolds(service, user, taken));
+				double rejectedMillis = time(() -> rejectedHolds(service, competitors, taken));
 				sessions[option] = statistics.getSessionOpenCount();
 				double successfulMillis = time(() -> holdAndCancel(service, user));
 				if (round >= 0) {
@@ -88,20 +92,23 @@ class HoldGateBenchmark extends ApiTestSupport {
 		}
 	}
 
-	private Void rejectedHolds(BookingService service, long user, List<Long> taken) throws Exception {
-		Callable<Void> attempts = () -> {
-			for (int i = 0; i < ATTEMPTS_PER_THREAD; i++) {
-				try {
-					service.hold(user, taken);
-					throw new IllegalStateException("The ticket was already taken");
+	private Void rejectedHolds(BookingService service, List<Long> users, List<Long> taken) throws Exception {
+		List<Callable<Void>> attempts = new ArrayList<>();
+		for (long user : users) {
+			attempts.add(() -> {
+				for (int i = 0; i < ATTEMPTS_PER_THREAD; i++) {
+					try {
+						service.hold(user, taken);
+						throw new IllegalStateException("The ticket was already taken");
+					}
+					catch (ConflictException expected) {
+						// every attempt must be rejected
+					}
 				}
-				catch (ConflictException expected) {
-					// every attempt must be rejected
-				}
-			}
-			return null;
-		};
-		for (var outcome : Concurrently.run(Collections.nCopies(THREADS, attempts))) {
+				return null;
+			});
+		}
+		for (var outcome : Concurrently.run(attempts)) {
 			if (!outcome.succeeded()) {
 				throw new IllegalStateException(outcome.error());
 			}
