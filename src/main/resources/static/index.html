@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Ticket Booking System</title>
+	<meta name="description" content="A Java and Spring Boot backend where many users compete for the same seats without double booking.">
+	<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+	<link rel="stylesheet" href="css/style.css">
+	<script src="js/ui.js" defer></script>
+	<script src="js/preview.js" defer></script>
+</head>
+<body>
+
+<p class="preview-note" id="preview-note">Design preview: sample data, not connected to the server yet</p>
+
+<header class="hero" id="top">
+	<nav class="nav wrap" aria-label="Main">
+		<a class="brand" href="#top"><img src="img/icon.svg" alt="" width="34" height="34">Ticket Booking System</a>
+		<div class="nav-links">
+			<a href="#demo">Demo</a>
+			<a href="#architecture">Architecture</a>
+			<a href="#results">Results</a>
+		</div>
+		<div class="nav-actions">
+			<a class="button small" href="https://github.com/bar-nakdimon/ticket-booking-system">GitHub</a>
+			<a class="button small" href="swagger-ui.html">Swagger</a>
+		</div>
+	</nav>
+	<div class="wrap hero-text">
+		<h1>One seat. Thousands of clicks. <span>One winner.</span></h1>
+		<p>A ticket booking backend in Java and Spring Boot, built for the moment when everyone wants the same seat.</p>
+		<a class="button primary" href="#demo">Book a seat</a>
+	</div>
+</header>
+
+<main class="wrap">
+
+	<section id="demo" class="booking" aria-label="Live demo">
+		<div class="card event">
+			<div class="event-info">
+				<img class="poster" src="img/poster.svg" alt="A concert crowd under purple stage lights">
+				<div>
+					<h2 id="event-name"></h2>
+					<p id="event-place"></p>
+					<p id="event-date"></p>
+					<p class="price"><strong id="event-price"></strong> per seat</p>
+				</div>
+			</div>
+			<div class="map">
+				<div class="stage">Stage</div>
+				<div class="seats" id="seats" role="group" aria-label="Seat map"></div>
+				<ul class="legend">
+					<li><i class="dot available"></i>Available</li>
+					<li><i class="dot selected"></i>Selected</li>
+					<li><i class="dot held"></i>Held</li>
+					<li><i class="dot sold"></i>Sold</li>
+				</ul>
+			</div>
+		</div>
+
+		<aside class="card panel" aria-label="Your booking">
+			<h2>Your booking</h2>
+			<div class="users" id="users" role="group" aria-label="Demo user"></div>
+			<dl>
+				<div><dt>Seats</dt><dd id="chosen"></dd></div>
+				<div><dt>Booking</dt><dd id="booking-status"></dd></div>
+				<div><dt>Payment</dt><dd id="payment-status"></dd></div>
+				<div><dt>Time left to pay</dt><dd id="timer" class="timer"></dd></div>
+				<div class="total"><dt>Total</dt><dd id="total"></dd></div>
+			</dl>
+			<p class="message" id="message" role="status"></p>
+			<div class="actions">
+				<button class="button primary" id="reserve" type="button">Reserve</button>
+				<button class="button primary" id="pay" type="button">Pay</button>
+				<button class="button" id="cancel" type="button">Cancel</button>
+			</div>
+			<button class="link" id="reset" type="button">Reset demo</button>
+		</aside>
+	</section>
+
+	<section class="experiments" aria-label="Experiments">
+		<div class="card">
+			<h2>Two users, one seat</h2>
+			<p>Alice and Bob send a request for the same seat at the same moment.</p>
+			<button class="button primary" id="race" type="button">Run the race</button>
+			<div class="responses" id="race-result"></div>
+		</div>
+		<div class="card">
+			<h2>Pay twice, get charged once</h2>
+			<p>The same payment request is sent twice, as if the user double-clicked or the network retried.</p>
+			<button class="button primary" id="duplicate" type="button">Send it twice</button>
+			<div class="responses" id="duplicate-result"></div>
+		</div>
+	</section>
+
+	<section id="architecture">
+		<h2 class="section-title">What happens when you book</h2>
+		<p class="lead">One Spring Boot application, split into modules. PostgreSQL always has the final word.</p>
+		<ol class="flow">
+			<li class="card"><b>Redis</b><h3>Is it already taken?</h3><p>Most losing requests stop here, before they reach the database. If Redis is down, booking still works.</p></li>
+			<li class="card"><b>PostgreSQL</b><h3>One winner</h3><p>The check and the change are a single UPDATE, so two users can never both get the seat.</p></li>
+			<li class="card"><b>Outbox</b><h3>Nothing gets lost</h3><p>The payment and its message are saved in one transaction, so a crash cannot separate them.</p></li>
+			<li class="card"><b>Kafka</b><h3>Charge in the background</h3><p>Failed charges are retried, then moved to a dead letter queue. Duplicate messages are ignored.</p></li>
+			<li class="card"><b>PostgreSQL</b><h3>Seat sold</h3><p>Payment, booking and tickets change together. If the hold already expired, the charge is refunded.</p></li>
+		</ol>
+	</section>
+
+	<section id="results">
+		<h2 class="section-title">Measured, not promised</h2>
+		<p class="lead">Measured on one laptop. The numbers compare approaches and do not predict production speed.</p>
+		<div class="results">
+			<figure class="card">
+				<figcaption><h3>5,000 attempts to buy 500 tickets</h3><p>Successful sales in the worst round</p></figcaption>
+				<div class="bar bad" style="--size: 100%"><span>Check, then save</span><b>5,000</b></div>
+				<div class="bar good" style="--size: 10%"><span>Conditional UPDATE</span><b>500</b></div>
+			</figure>
+			<figure class="card">
+				<figcaption><h3>Rejecting 5,000 late requests</h3><p>Time for all of them, from 50 threads</p></figcaption>
+				<div class="bar" style="--size: 100%"><span>PostgreSQL only</span><b>5.5 s</b></div>
+				<div class="bar good" style="--size: 4%"><span>With Redis</span><b>0.2 s</b></div>
+			</figure>
+			<figure class="card">
+				<figcaption><h3>Holding 5,000 different tickets</h3><p>Median time of two benchmark runs</p></figcaption>
+				<div class="bar" style="--size: 100%"><span>Pessimistic lock</span><b>3.3 / 2.6 s</b></div>
+				<div class="bar good" style="--size: 70%"><span>Conditional UPDATE</span><b>2.3 / 1.8 s</b></div>
+			</figure>
+		</div>
+	</section>
+
+	<section class="stack" aria-label="Built with">
+		<h2>Built with</h2>
+		<ul>
+			<li>Java 21</li><li>Spring Boot</li><li>Spring Security, JWT</li><li>PostgreSQL</li><li>Flyway</li><li>Redis</li>
+			<li>Kafka</li><li>JUnit 5</li><li>Testcontainers</li><li>Docker Compose</li><li>GitHub Actions</li>
+		</ul>
+	</section>
+</main>
+
+<footer class="wrap">Built by Bar Nakdimon. Payments are simulated, and no real money is involved.</footer>
+
+</body>
+</html>
