@@ -13,9 +13,6 @@ Thousands of users can click on one seat, and exactly one of them gets it. Payme
 
 <img src="docs/images/demo.jpg" alt="Ticket Booking System – demo page" width="100%">
 
-**Watch it in action** – Alice and Bob ask for the same seat at the same moment:
-
-
 ---
 
 ## Table of Contents
@@ -50,16 +47,13 @@ A booking goes through these steps:
 
 ## Features
 
-- **No double booking** – one conditional `UPDATE` checks and takes the seat in a single step
-- **Holds that expire** – unpaid seats are released automatically after ten minutes
+- **No double booking**, even when thousands of requests compete for one seat
 - **Background payments** with Kafka, including retries and a dead letter queue
 - **Transactional Outbox** – a crash between PostgreSQL and Kafka cannot lose a payment
 - **Idempotent payments** – a double click or a repeated message charges the card once
 - **Automatic refund** if the hold expired while the card was being charged
-- **Fair limit** of six tickets per user and event, even with parallel requests
 - **Keeps working without Redis** – slower, but still correct
 - **JWT authentication** with user and administrator roles, and a limit on login attempts
-- **Interactive demo page** that uses the real API
 
 ---
 
@@ -95,17 +89,6 @@ UPDATE tickets SET status = 'HELD' WHERE id = ? AND status = 'AVAILABLE'
 
 If two requests compete, the second one waits for the first, finds that the seat is no longer available, and changes 0 rows. The user gets `409 Conflict`.
 
-### Life of a booking
-
-```mermaid
-stateDiagram-v2
-    direction LR
-    [*] --> HOLD: seats reserved
-    HOLD --> PAID: card charged
-    HOLD --> CANCELLED: user cancelled
-    HOLD --> EXPIRED: not paid in time
-```
-
 ---
 
 ## Tech Stack
@@ -133,9 +116,7 @@ stateDiagram-v2
 | Rejecting 5,000 late requests | 5.5 s (PostgreSQL only) | **0.2 s** (with Redis) |
 | Holding 5,000 different tickets, two runs | 3.3 / 2.6 s (pessimistic lock) | **2.3 / 1.8 s** (conditional `UPDATE`) |
 
-Everything ran on one laptop, so the numbers compare approaches and do not predict production speed.
-
-Redis also has a price: a *successful* hold and cancellation took about 10% to 25% longer with it, and up to 45% in earlier runs. It pays off when most requests are rejected, as in a popular sale.
+Everything ran on one laptop, so the numbers compare approaches and do not predict production speed. Redis also has a price: a *successful* hold and cancellation took about 10% to 25% longer with it, and up to 45% in earlier runs.
 
 Full details: [locking approaches compared](docs/locking-comparison.md)
 
@@ -168,27 +149,17 @@ ticket-booking-system/
 
 ## Setup and Running
 
-### Prerequisites
+You need [JDK 21](https://adoptium.net/temurin/releases/?version=21) and [Docker Desktop](https://www.docker.com/products/docker-desktop/), running. Maven is downloaded automatically.
 
-- [JDK 21](https://adoptium.net/temurin/releases/?version=21)
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/), running
-
-Maven is downloaded automatically.
-
-### Step 1 — Clone the repository
+### Step 1 — Get the code and start the services
 
 ```bash
 git clone https://github.com/bar-nakdimon/ticket-booking-system.git
 cd ticket-booking-system
-```
-
-### Step 2 — Start PostgreSQL, Redis and Kafka
-
-```bash
 docker compose up -d --wait
 ```
 
-### Step 3 — Start the application
+### Step 2 — Start the application
 
 On Windows (PowerShell):
 
@@ -202,15 +173,7 @@ On macOS and Linux:
 ./mvnw spring-boot:run "-Dspring-boot.run.profiles=dev"
 ```
 
-Then open **[http://localhost:8080](http://localhost:8080)**. A demo event and two users are ready.
-
-### Stopping
-
-Press `Ctrl+C`, and then:
-
-```bash
-docker compose down
-```
+Then open **[http://localhost:8080](http://localhost:8080)**. A demo event and two users are ready. To stop, press `Ctrl+C` and run `docker compose down`.
 
 <details>
 <summary><b>Settings</b> — running without the demo, and simulating failed payments</summary>
@@ -261,46 +224,25 @@ Protected endpoints need a token: log in through `/api/auth/login`, click **Auth
 
 ## Testing
 
-165 tests run on every push, against real PostgreSQL, Redis and Kafka containers.
-
-| Area | Covers |
-|---|---|
-| Booking | Parallel requests for the same seat, deadlocks, the limit per user, expiry |
-| Payments | Duplicate requests and messages, crashes in the middle, refunds, retries |
-| Redis and Kafka | Services that are down or do not answer |
-| Security | Login, tokens, who may call each endpoint |
-| Database | The rules that the schema enforces by itself |
-| End to end | The complete path from login to a paid booking |
+165 tests run on every push, against real PostgreSQL, Redis and Kafka containers. They cover parallel requests for the same seat, duplicate messages, crashes in the middle of a payment, services that stop answering, and permissions.
 
 The main safeguards were also removed one at a time, to confirm that a test fails without them.
-
-With Docker running:
 
 ```bash
 ./mvnw verify
 ```
 
-On Windows, use `.\mvnw.cmd verify`.
+Docker must be running. On Windows, use `.\mvnw.cmd verify`.
 
 ---
 
 ## Application Flow
 
-### Step 1 — Choose, reserve and pay
-
 Choose seats on the map and reserve them. They are yours for ten minutes, and the payment finishes in the background.
 
 <img src="docs/images/step-choose.png" alt="Two seats are chosen" width="32%"> <img src="docs/images/step-hold.png" alt="The seats are on hold, with a timer" width="32%"> <img src="docs/images/step-paid.png" alt="The booking is paid" width="32%">
 
-### Step 2 — Pay twice, get charged once
-
-The same payment request is sent twice, as if the user double-clicked. Both answers show the same payment.
-
-<img src="docs/images/pay-twice.png" alt="Two requests return the same payment number" width="60%">
-
-### Step 3 — Follow the requests
-
-The page shows every request it sent and the answer from the server, including the `409 Conflict` of the user who lost the race.
+The page also lets you send the same payment twice, and let two users race for one seat. Every request and its answer is listed, including the `409 Conflict` of the user who lost:
 
 <img src="docs/images/live-requests.png" alt="A list of requests with their status and time" width="100%">
 
