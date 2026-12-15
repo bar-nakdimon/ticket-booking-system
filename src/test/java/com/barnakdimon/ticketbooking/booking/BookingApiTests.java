@@ -1,0 +1,169 @@
+package com.barnakdimon.ticketbooking.booking;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.Arrays;
+import java.util.List;
+
+import com.barnakdimon.ticketbooking.ApiTestSupport;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+
+class BookingApiTests extends ApiTestSupport {
+
+	@Autowired
+	private BookingExpiryJob expiryJob;
+
+	private long alice;
+
+	private long bob;
+
+	private List<Long> tickets;
+
+	@BeforeEach
+	void createUsersAndEvent() {
+		alice = createUser("alice@example.com");
+		bob = createUser("bob@example.com");
+		tickets = ticketIds(createEvent(createVenue(3)));
+	}
+
+	@Test
+	void holdsAndPaysForTickets() {
+		var held = hold(alice, tickets.get(0), tickets.get(1));
+
+		assertThat(held).hasStatus(HttpStatus.CREATED).bodyJson().extractingPath("$.status").isEqualTo("HOLD");
+		assertThat(ticketStatuses()).containsExactly("HELD", "HELD", "AVAILABLE");
+
+		var paid = action(alice, id(held), "pay");
+
+		assertThat(paid).hasStatusOk().bodyJson().extractingPath("$.status").isEqualTo("PAID");
+		assertThat(ticketStatuses()).containsExactly("SOLD", "SOLD", "AVAILABLE");
+		assertThat(find(alice, id(held))).hasStatusOk().bodyJson().extractingPath("$.status").isEqualTo("PAID");
+	}
+
+	@Test
+	void rejectsTicketHeldBySomeoneElse() {
+		hold(alice, tickets.get(0));
+
+		assertThat(hold(bob, tickets.get(0))).hasStatus(HttpStatus.CONFLICT);
+	}
+
+	@Test
+	void holdsNothingWhenOneTicketIsTaken() {
+		hold(alice, tickets.get(1));
+
+		assertThat(hold(bob, tickets.get(0), tickets.get(1))).hasStatus(HttpStatus.CONFLICT);
+
+		assertThat(ticketStatuses()).containsExactly("AVAILABLE", "HELD", "AVAILABLE");
+		assertThat(jdbc.sql("SELECT count(*) FROM bookings").query(Long.class).single()).isEqualTo(1);
+	}
+
+	@Test
+	void cancellingReleasesTicketsForOthers() {
+		long bookingId = id(hold(alice, tickets.get(0)));
+
+		assertThat(action(alice, bookingId, "cancel")).hasStatusOk()
+			.bodyJson()
+			.extractingPath("$.status")
+			.isEqualTo("CANCELLED");
+
+		assertThat(hold(bob, tickets.get(0))).hasStatus(HttpStatus.CREATED);
+	}
+
+	@Test
+	void finishedBookingCannotChangeAgain() {
+		long paid = id(hold(alice, tickets.get(0)));
+		action(alice, paid, "pay");
+		long cancelled = id(hold(alice, tickets.get(1)));
+		action(alice, cancelled, "cancel");
+
+		assertThat(action(alice, paid, "cancel")).hasStatus(HttpStatus.CONFLICT);
+		assertThat(action(alice, cancelled, "pay")).hasStatus(HttpStatus.CONFLICT);
+		assertThat(ticketStatuses()).containsExactly("SOLD", "AVAILABLE", "AVAILABLE");
+	}
+
+	@Test
+	void expiredHoldCannotBePaidEvenBeforeTheJobRuns() {
+		long bookingId = id(hold(alice, tickets.get(0)));
+		endHoldTime(bookingId);
+
+		assertThat(action(alice, bookingId, "pay")).hasStatus(HttpStatus.CONFLICT);
+		assertThat(ticketStatuses()).containsExactly("HELD", "AVAILABLE", "AVAILABLE");
+	}
+
+	@Test
+	void expiryJobReleasesOnlyExpiredHolds() {
+		long expired = id(hold(alice, tickets.get(0)));
+		long active = id(hold(alice, tickets.get(1)));
+		long paid = id(hold(alice, tickets.get(2)));
+		action(alice, paid, "pay");
+		endHoldTime(expired);
+		endHoldTime(paid);
+
+		expiryJob.expireHolds();
+
+		assertThat(find(alice, expired)).bodyJson().extractingPath("$.status").isEqualTo("EXPIRED");
+		assertThat(find(alice, active)).bodyJson().extractingPath("$.status").isEqualTo("HOLD");
+		assertThat(find(alice, paid)).bodyJson().extractingPath("$.status").isEqualTo("PAID");
+		assertThat(ticketStatuses()).containsExactly("AVAILABLE", "HELD", "SOLD");
+		assertThat(hold(bob, tickets.get(0))).hasStatus(HttpStatus.CREATED);
+	}
+
+	@Test
+	void hidesBookingsOfOtherUsers() {
+		long bookingId = id(hold(alice, tickets.get(0)));
+
+		assertThat(find(bob, bookingId)).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(action(bob, bookingId, "pay")).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(action(bob, bookingId, "cancel")).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(ticketStatuses()).containsExactly("HELD", "AVAILABLE", "AVAILABLE");
+	}
+
+	@Test
+	void rejectsTicketsFromDifferentEvents() {
+		long otherTicket = ticketIds(createEvent(createVenue(1))).get(0);
+
+		assertThat(hold(alice, tickets.get(0), otherTicket)).hasStatus(HttpStatus.BAD_REQUEST);
+		assertThat(ticketStatuses()).containsOnly("AVAILABLE");
+	}
+
+	@Test
+	void rejectsMissingInput() {
+		assertThat(hold(alice)).hasStatus(HttpStatus.BAD_REQUEST);
+		assertThat(hold(alice, 999_999L)).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(hold(999_999L, tickets.get(0))).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(post("/api/bookings", "{\"ticketIds\": [1]}")).hasStatus(HttpStatus.BAD_REQUEST);
+	}
+
+	private MvcTestResult hold(long userId, Long... ticketIds) {
+		return mvc.post()
+			.uri("/api/bookings")
+			.header("X-User-Id", userId)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"ticketIds\": " + Arrays.toString(ticketIds) + "}")
+			.exchange();
+	}
+
+	private MvcTestResult find(long userId, long bookingId) {
+		return mvc.get().uri("/api/bookings/{id}", bookingId).header("X-User-Id", userId).exchange();
+	}
+
+	private MvcTestResult action(long userId, long bookingId, String action) {
+		return mvc.post().uri("/api/bookings/{id}/{action}", bookingId, action).header("X-User-Id", userId).exchange();
+	}
+
+	private List<String> ticketStatuses() {
+		return tickets.stream()
+			.map(id -> jdbc.sql("SELECT status FROM tickets WHERE id = ?").param(id).query(String.class).single())
+			.toList();
+	}
+
+	private void endHoldTime(long bookingId) {
+		jdbc.sql("UPDATE bookings SET expires_at = now() - interval '1 second' WHERE id = ?").param(bookingId).update();
+	}
+
+}
