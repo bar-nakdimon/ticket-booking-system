@@ -18,12 +18,15 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.ActiveProfiles;
 
-/** The main story of the project, as a client sees it: real HTTP, and no access to the database. */
+/**
+ * The main story of the project and the demo page, as a client sees them: real HTTP, and no access to
+ * the database. Uses the dev profile, because only there the demo data exists.
+ */
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT,
-		properties = { "security.jwt-secret=test-key-that-is-at-least-32-bytes-long",
-				"security.admin-email=admin@example.com", "security.admin-password=admin-password" })
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@ActiveProfiles("dev")
 class EndToEndTests {
 
 	@LocalServerPort
@@ -65,6 +68,35 @@ class EndToEndTests {
 				.isEqualTo("SOLD");
 		});
 		assertThat(post(loser, "/api/bookings", request).statusCode()).isEqualTo(409);
+	}
+
+	@Test
+	void demoIsReadyAtStartupAndCanBeReset() throws Exception {
+		assertThat(get(null, "/").body()).contains("Ticket Booking System");
+
+		var demo = get(null, "/api/demo");
+		int event = read(demo, "$.eventId");
+		String alice = login(read(demo, "$.users[0].email"), read(demo, "$.users[0].password"));
+		String bob = login(read(demo, "$.users[1].email"), read(demo, "$.users[1].password"));
+		List<Integer> tickets = read(get(null, "/api/events/" + event + "/tickets"), "$[*].id");
+		assertThat(tickets).hasSize(60);
+
+		assertThat(hold(alice, tickets.subList(0, 6)).statusCode()).isEqualTo(201);
+		assertThat(hold(alice, tickets.subList(6, 7)).statusCode()).isEqualTo(409);
+		assertThat(hold(bob, tickets.subList(6, 12)).statusCode()).isEqualTo(201); // has a limit of their own
+
+		assertThat(post(null, "/api/demo/reset", "").statusCode()).isEqualTo(401);
+		int newEvent = read(post(alice, "/api/demo/reset", ""), "$.eventId");
+		assertThat(newEvent).isNotEqualTo(event);
+		assertThat(this.<Integer>read(get(null, "/api/demo"), "$.eventId")).isEqualTo(newEvent);
+		List<Integer> newTickets = read(get(null, "/api/events/" + newEvent + "/tickets"),
+				"$[?(@.status == 'AVAILABLE')].id");
+		assertThat(newTickets).hasSize(60);
+		assertThat(hold(alice, newTickets.subList(0, 6)).statusCode()).isEqualTo(201);
+	}
+
+	private HttpResponse<String> hold(String token, List<Integer> tickets) throws Exception {
+		return post(token, "/api/bookings", "{\"ticketIds\": %s}".formatted(tickets));
 	}
 
 	private String registerAndLogin(String email) throws Exception {
