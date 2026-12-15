@@ -97,7 +97,7 @@ class BookingConcurrencyTests extends ApiTestSupport {
 	@RepeatedTest(10)
 	void expiringTheSameBookingTwiceReleasesItOnce() throws Exception {
 		long booking = holdAllTickets();
-		jdbc.sql("UPDATE bookings SET expires_at = now() - interval '1 second'").update();
+		jdbc.sql("UPDATE bookings SET expires_at = now() - interval '1 hour'").update();
 		Callable<Void> expire = () -> {
 			bookingService.expire(booking);
 			return null;
